@@ -1,5 +1,6 @@
 import { html, useState } from "../h.js";
 import { api } from "../api.js";
+import { t, tBackend } from "../i18n.js";
 import { dialog, toast, refreshVoices } from "../store.js";
 
 const close = () => { dialog.value = null; };
@@ -9,7 +10,7 @@ function Confirm({ d }) {
     <div class="dialog-title">${d.title}</div>
     <div class="dialog-body">${d.body}</div>
     <div class="dialog-actions">
-      <button class="btn btn-secondary" style="min-height:42px" onClick=${close}>Cancel</button>
+      <button class="btn btn-secondary" style="min-height:42px" onClick=${close}>${t("common.cancel")}</button>
       <button class="btn btn-primary" style="min-height:42px" onClick=${d.fn}>${d.cta}</button>
     </div>
   </div>`;
@@ -32,39 +33,38 @@ function Upload() {
       await refreshVoices();
       close();
       toast(res.warnings?.length
-        ? `Uploaded with notes: ${res.warnings[0]}`
-        : `Voice "${name.trim() || file.name}" uploaded`);
+        ? t("dlg.uploadedWithNotes", { note: tBackend(res.warnings[0]) })
+        : t("dlg.uploadedToast", { name: name.trim() || file.name }));
     } catch (err) {
-      toast("Upload failed: " + err.message);
+      toast(t("dlg.uploadFailed", { msg: err.message }));
     } finally { setBusy(false); }
   };
 
   return html`<div class="dialog elev-lg" role="dialog" aria-modal="true" style="width:min(480px, 100%)">
-    <div class="dialog-title">Upload a reference voice</div>
-    <div class="field"><label>Audio file (3–30 s recommended — wav, mp3, m4a…)</label>
+    <div class="dialog-title">${t("dlg.uploadTitle")}</div>
+    <div class="field"><label>${t("dlg.audioFile")}</label>
       <input type="file" accept="audio/*,.m4a,.webm"
              style="width:100%; padding:10px; border:1.5px dashed var(--color-divider); border-radius:18px; background:var(--color-neutral-100)"
              onChange=${ev => setFile(ev.target.files[0] || null)} />
     </div>
     ${file && html`<div style="font-size:12.5px; color:var(--color-accent-2-700)">✓ ${file.name}</div>`}
-    <div class="field"><label>Name</label>
-      <input class="input" placeholder="e.g. Narrator — Ming" value=${name}
+    <div class="field"><label>${t("dlg.name")}</label>
+      <input class="input" placeholder=${t("dlg.namePh")} value=${name}
              onInput=${ev => setName(ev.target.value)} />
     </div>
-    <div class="field"><label>Transcript (optional but strongly recommended)</label>
+    <div class="field"><label>${t("dlg.transcript")}</label>
       <textarea class="input" style="min-height:70px; border-radius:18px"
-                placeholder="Exactly what is said in the clip…"
+                placeholder=${t("dlg.transcriptPh")}
                 value=${transcript} onInput=${ev => setTranscript(ev.target.value)}></textarea>
     </div>
     <div style="font-size:12px; color:var(--color-neutral-600); line-height:1.55">
-      A transcript markedly improves clone similarity. Some engines
-      (Qwen3-TTS, F5-TTS) refuse to clone without one.
+      ${t("dlg.transcriptNote")}
     </div>
     <div class="dialog-actions">
-      <button class="btn btn-secondary" style="min-height:42px" onClick=${close}>Cancel</button>
+      <button class="btn btn-secondary" style="min-height:42px" onClick=${close}>${t("common.cancel")}</button>
       <button class="btn btn-primary" style="min-height:42px"
               disabled=${!file || busy} onClick=${doUpload}>
-        ${busy ? "Uploading…" : "Upload & check"}
+        ${busy ? t("dlg.uploading") : t("dlg.uploadCta")}
       </button>
     </div>
   </div>`;
@@ -79,24 +79,23 @@ function SaveVoice({ d }) {
       await api.post(`/api/history/${d.jobId}/save_voice`, { name: name.trim() });
       await refreshVoices();
       close();
-      toast("Saved as a reference voice — its transcript is the generated text");
+      toast(t("dlg.savedVoiceToast"));
     } catch (err) { toast(err.message); }
     finally { setBusy(false); }
   };
   return html`<div class="dialog elev-lg" role="dialog" aria-modal="true">
-    <div class="dialog-title">Save as reference voice</div>
+    <div class="dialog-title">${t("dlg.saveVoiceTitle")}</div>
     <div class="dialog-body">
-      The generated audio becomes a reference voice, with the generated text
-      as its transcript — ready for cloning with any engine.
+      ${t("dlg.saveVoiceBody")}
     </div>
-    <div class="field"><label>Name</label>
-      <input class="input" placeholder="e.g. ${d.engine} narrator" value=${name}
+    <div class="field"><label>${t("dlg.name")}</label>
+      <input class="input" placeholder=${t("dlg.saveVoicePh", { engine: d.engine })} value=${name}
              onInput=${ev => setName(ev.target.value)} />
     </div>
     <div class="dialog-actions">
-      <button class="btn btn-secondary" style="min-height:42px" onClick=${close}>Cancel</button>
+      <button class="btn btn-secondary" style="min-height:42px" onClick=${close}>${t("common.cancel")}</button>
       <button class="btn btn-primary" style="min-height:42px" disabled=${busy} onClick=${save}>
-        ${busy ? "Saving…" : "Save voice"}
+        ${busy ? t("dlg.saving") : t("dlg.saveVoiceCta")}
       </button>
     </div>
   </div>`;
@@ -107,25 +106,18 @@ function Help() {
     <span class="num-badge">${n}</span><span>${body}</span>
   </div>`;
   return html`<div class="dialog elev-lg" role="dialog" aria-modal="true" style="width:min(520px, 100%)">
-    <div class="dialog-title">Adding an engine</div>
+    <div class="dialog-title">${t("dlg.helpTitle")}</div>
     <div class="dialog-body" style="display:flex; flex-direction:column; gap:12px">
-      ${Step(1, html`Create a folder under <span class="mono">engines/&lt;name&gt;/</span> — copy
-        <span class="mono">engines/fake/</span> as a template.`)}
-      ${Step(2, html`Add an <span class="mono">engine.toml</span> (name, port, python version,
-        adapter module), a <span class="mono">pyproject.toml</span> with the engine's
-        dependencies, and an <span class="mono">adapter.py</span> with
-        <span class="mono">load()</span> / <span class="mono">synthesize()</span>.`)}
-      ${Step(3, html`Hit <strong>Rescan</strong>. The engine appears stopped; the first Start
-        installs its dependencies and downloads models — that can take a few minutes.`)}
-      ${Step(4, html`Once ready, it reports its own capabilities — Studio's form adapts
-        automatically, no UI change needed.`)}
+      ${Step(1, t("dlg.helpStep1"))}
+      ${Step(2, t("dlg.helpStep2"))}
+      ${Step(3, t("dlg.helpStep3"))}
+      ${Step(4, t("dlg.helpStep4"))}
       <div style="font-size:12.5px; color:var(--color-neutral-600)">
-        To remove an engine, delete its folder and rescan. To hide one without deleting
-        files, use <strong>Disable engine</strong> in its configuration.
+        ${t("dlg.helpRemove")}
       </div>
     </div>
     <div class="dialog-actions">
-      <button class="btn btn-primary" style="min-height:42px" onClick=${close}>Got it</button>
+      <button class="btn btn-primary" style="min-height:42px" onClick=${close}>${t("dlg.gotIt")}</button>
     </div>
   </div>`;
 }

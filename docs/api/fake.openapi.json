@@ -66,7 +66,11 @@
                       "max": 2000,
                       "default": 440,
                       "step": 10,
-                      "label": "Pitch (Hz)"
+                      "label": {
+                        "en": "Pitch (Hz)",
+                        "fr": "Hauteur (Hz)",
+                        "zh": "音高(Hz)"
+                      }
                     },
                     {
                       "name": "beep_sec",
@@ -75,7 +79,11 @@
                       "max": 1.0,
                       "default": 0.15,
                       "step": 0.05,
-                      "label": "Beep length (s)"
+                      "label": {
+                        "en": "Beep length (s)",
+                        "fr": "Durée du bip (s)",
+                        "zh": "蜂鸣时长(秒)"
+                      }
                     },
                     {
                       "name": "delay_sec",
@@ -84,7 +92,11 @@
                       "max": 30,
                       "default": 0,
                       "step": 0.5,
-                      "label": "Simulated latency (s)"
+                      "label": {
+                        "en": "Simulated latency (s)",
+                        "fr": "Latence simulée (s)",
+                        "zh": "模拟延迟(秒)"
+                      }
                     },
                     {
                       "name": "seed",

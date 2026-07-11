@@ -184,7 +184,7 @@ def build_router(app_state) -> APIRouter:
         out = jobs.voices_dir / f"{vid}.wav"
         from .audio import normalize_upload
         meta = normalize_upload(Path(row["path"]).read_bytes(), out)
-        name = (body.get("name") or "").strip() or f"{row['engine']} 生成 {item_id[:6]}"
+        name = (body.get("name") or "").strip() or f"{row['engine']} take {item_id[:6]}"
         transcript = (body.get("transcript") or row["text"] or "").strip() or None
         db.execute(
             "INSERT INTO voices (id, created_at, name, transcript, language,"

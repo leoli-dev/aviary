@@ -1,11 +1,12 @@
 import { html, useState, useEffect, useMemo } from "../h.js";
 import { api } from "../api.js";
+import { t, tLabel, tBackend } from "../i18n.js";
 import { engines, jobs, voices, toast, studioPreset, dialog, fmtDur, STATUS, go } from "../store.js";
 import * as player from "../player.js";
 import { IcStudio, IcClock, IcInfo, IcWarn, IcDownload, IcPlay, IcPause } from "../icons.js";
 
 const MODE_LABEL = {
-  preset: "Preset voice", describe: "Describe it", clone: "Clone a reference",
+  preset: "studio.modePreset", describe: "studio.modeDescribe", clone: "studio.modeClone",
 };
 
 function modesOf(caps) {
@@ -39,24 +40,24 @@ function ResultCard({ jobId }) {
         <span class="status-dot pulse" style="width:9px; height:9px; background:var(--color-accent)"></span>
         <span style="font-family:var(--font-heading); font-size:16px; flex:1">
           ${eng?.title || j.engine}
-          ${j.status === "starting_engine" ? " — starting engine" : " — synthesizing"}
+          ${j.status === "starting_engine" ? ` — ${t("studio.jobStarting")}` : ` — ${t("studio.jobSynth")}`}
         </span>
         <button class="btn btn-ghost" style="min-height:36px"
-                onClick=${() => api.post(`/api/jobs/${jobId}/cancel`)}>Cancel</button>
+                onClick=${() => api.post(`/api/jobs/${jobId}/cancel`)}>${t("common.cancel")}</button>
       </div>
       <div class="progress-track">
         <div class="progress-fill" style="transform:scaleX(${j.progress || 0.03})"></div>
       </div>
       <div style="font-size:12.5px; color:var(--color-neutral-600)">
         ${j.status === "starting_engine"
-          ? "Booting the engine — a first run may download models and take a few minutes."
-          : `Chunk ${j.chunks_done} of ${j.chunks_total || "?"}`}
+          ? t("studio.bootNote")
+          : t("studio.chunkProgress", { done: j.chunks_done, total: j.chunks_total || "?" })}
       </div>
     </div>`;
   }
   if (j.status === "error") {
     return html`<div class="card elev-sm" style="padding:16px 18px">
-      <div class="notice notice-warn"><${IcWarn} size=${15} /><span>${eng?.title || j.engine}: ${j.error}</span></div>
+      <div class="notice notice-warn"><${IcWarn} size=${15} /><span>${eng?.title || j.engine}: ${tBackend(j.error)}</span></div>
     </div>`;
   }
   if (j.status === "cancelled") return null;
@@ -68,12 +69,12 @@ function ResultCard({ jobId }) {
       <span style="font-family:var(--font-heading); font-size:15.5px; flex:1; min-width:110px">
         ${eng?.title || j.engine}</span>
       <span class="tag tag-accent-2">RTF ${j.rtf ?? "—"}</span>
-      ${j.voice_id && html`<span class="tag tag-accent">clone</span>`}
+      ${j.voice_id && html`<span class="tag tag-accent">${t("common.cloneTag")}</span>`}
     </div>
     <div style="font-size:12px; color:var(--color-neutral-600); overflow:hidden; text-overflow:ellipsis; white-space:nowrap">
       "${j.text_preview}"</div>
     <div style="display:flex; align-items:center; gap:11px">
-      <button class="play-btn" title="Play / pause" onClick=${() => player.toggle(key, url)}>
+      <button class="play-btn" title=${t("common.playPause")} onClick=${() => player.toggle(key, url)}>
         ${isPlaying ? html`<${IcPause} />` : html`<${IcPlay} />`}
       </button>
       <div style="flex:1">
@@ -96,7 +97,7 @@ function ResultCard({ jobId }) {
         <${IcDownload} size=${13} /> ${j.engine}-${jobId.slice(0, 4)}.${j.format}
       </a>
       <button class="btn btn-ghost" style="min-height:38px; font-size:12px" onClick=${saveVoice}>
-        Save as reference voice
+        ${t("studio.saveAsVoice")}
       </button>
     </div>
   </div>`;
@@ -150,17 +151,17 @@ export function Studio() {
 
   // Mirror of the design's genBlock validation.
   const blockReason = (() => {
-    if (!targets.length) return "Pick an engine first.";
-    if (!text.trim()) return "Enter some text first.";
+    if (!targets.length) return t("studio.blockNoEngine");
+    if (!text.trim()) return t("studio.blockNoText");
     for (const id of targets) {
       const e = list.find(x => x.id === id);
       const em = modesOf(e?.capabilities);
       const eCloneOnly = em.length === 1 && em[0] === "clone";
       const usingClone = activeMode === "clone" || eCloneOnly;
       if (usingClone) {
-        if (!voiceId) return `${e?.title || id} needs a reference voice — pick one below.`;
+        if (!voiceId) return t("studio.blockNeedRef", { engine: e?.title || id });
         if (e?.capabilities?.requires_ref_text && selVoice && !selVoice.transcript)
-          return `${selVoice.name} has no transcript, and ${e.title} requires one to clone. Add a transcript or pick another voice.`;
+          return t("studio.blockNeedTranscript", { voice: selVoice.name, engine: e.title });
       }
     }
     return null;
@@ -194,8 +195,8 @@ export function Studio() {
     const picked = compare ? compareSel.includes(e.id) : sel === e.id;
     const st = STATUS[e.status] || STATUS.stopped;
     const note = e.status === "ready" ? ""
-      : e.status === "installing" ? "installing…"
-      : e.status === "starting" ? "starting…" : "auto-starts";
+      : e.status === "installing" ? t("studio.noteInstalling")
+      : e.status === "starting" ? t("studio.noteStarting") : t("studio.noteAutoStarts");
     const pick = () => {
       if (compare) {
         setCompareSel(cs => cs.includes(e.id) ? cs.filter(x => x !== e.id) : [...cs, e.id]);
@@ -215,20 +216,20 @@ export function Studio() {
 
   const schema = caps?.params || [];
   const maxChunk = caps?.max_chunk_chars || 0;
-  const charInfo = `${text.length} chars` + (maxChunk && text.length > maxChunk
-    ? ` · ~${Math.ceil(text.length / maxChunk)} chunks` : "");
+  const charInfo = t("studio.chars", { n: text.length }) + (maxChunk && text.length > maxChunk
+    ? " · " + t("studio.chunksEst", { n: Math.ceil(text.length / maxChunk) }) : "");
 
   return html`<div>
     <div class="page-head">
       <div class="lead">
-        <h2>Studio</h2>
-        <p class="text-muted">Pick an engine, shape a voice, generate.</p>
+        <h2>${t("studio.title")}</h2>
+        <p class="text-muted">${t("studio.tagline")}</p>
       </div>
       <label class="seg" style="cursor:pointer">
         <span class="seg-opt"><input type="checkbox" checked=${!compare}
-          onChange=${() => setCompare(false)} />Single</span>
+          onChange=${() => setCompare(false)} />${t("studio.single")}</span>
         <span class="seg-opt"><input type="checkbox" checked=${compare}
-          onChange=${() => { setCompare(true); if (sel && !compareSel.length) setCompareSel([sel]); }} />A/B compare</span>
+          onChange=${() => { setCompare(true); if (sel && !compareSel.length) setCompareSel([sel]); }} />${t("studio.abCompare")}</span>
       </label>
     </div>
 
@@ -236,49 +237,49 @@ export function Studio() {
       <div style="display:flex; flex-direction:column; gap:18px; min-width:0">
 
         <div class="card elev-sm" style="padding:18px 20px; gap:12px">
-          <div class="kicker">${compare ? "Engines to compare" : "Engine"}</div>
+          <div class="kicker">${compare ? t("studio.enginesToCompare") : t("studio.engineKicker")}</div>
           <div style="display:flex; flex-wrap:wrap; gap:9px">${list.map(chip)}</div>
           ${coldNames.length > 0 && html`
             <div style="font-size:12.5px; color:var(--color-neutral-600); display:flex; gap:7px; align-items:center">
               <${IcClock} size=${14} />
-              ${coldNames.join(", ")} will start automatically — a first run can take a few minutes.
+              ${t("studio.coldNote", { names: coldNames.join(", ") })}
             </div>`}
         </div>
 
         ${!compare && engine && html`
         <div class="card elev-sm" style="padding:18px 20px; gap:14px">
-          <div class="kicker">Voice</div>
+          <div class="kicker">${t("studio.voiceKicker")}</div>
           ${cloneOnly && html`
             <div class="notice notice-info">
               <${IcInfo} size=${15} />
-              ${engine.title} only supports cloning — pick a reference voice.
+              ${t("studio.cloneOnlyNote", { engine: engine.title })}
             </div>`}
           ${modes.length > 1 && html`
             <div style="display:flex; flex-wrap:wrap; gap:8px">
               ${modes.map(m => html`
                 <button class="chip chip-sm ${activeMode === m ? "on" : ""}" key=${m}
-                        onClick=${() => setMode(m)}>${MODE_LABEL[m]}</button>`)}
+                        onClick=${() => setMode(m)}>${t(MODE_LABEL[m])}</button>`)}
             </div>`}
 
           ${activeMode === "preset" && caps?.voices?.length > 0 && html`
-            <div class="field"><label>Preset voice</label>
+            <div class="field"><label>${t("studio.presetVoice")}</label>
               <select class="input" value=${presetVoice}
                       onChange=${ev => setPresetVoice(ev.target.value)}>
-                ${caps.voices.map(v => html`<option value=${v.id}>${v.label || v.id}</option>`)}
+                ${caps.voices.map(v => html`<option value=${v.id}>${tLabel(v.label) || v.id}</option>`)}
               </select>
             </div>`}
 
           ${activeMode === "describe" && html`
-            <div class="field"><label>Describe the voice in a sentence</label>
-              <input class="input" placeholder="e.g. a gentle young woman, slightly breathy, unhurried"
+            <div class="field"><label>${t("studio.describeLabel")}</label>
+              <input class="input" placeholder=${t("studio.describePh")}
                      value=${describeText} onInput=${ev => setDescribeText(ev.target.value)} />
             </div>`}
 
           ${activeMode === "clone" && html`
             <div style="display:flex; flex-direction:column; gap:8px">
               <div style="display:flex; align-items:center">
-                <label style="font-size:12px; color:var(--color-neutral-600); flex:1">Reference voice to clone</label>
-                <button class="btn btn-ghost" style="font-size:12px" onClick=${() => go("voices")}>Manage voices</button>
+                <label style="font-size:12px; color:var(--color-neutral-600); flex:1">${t("studio.refVoiceLabel")}</label>
+                <button class="btn btn-ghost" style="font-size:12px" onClick=${() => go("voices")}>${t("studio.manageVoices")}</button>
               </div>
               ${voices.value.length ? voices.value.map(v => html`
                 <button class="voice-opt ${voiceId === v.id ? "on" : ""}" key=${v.id}
@@ -286,48 +287,47 @@ export function Studio() {
                   <span class="ring"></span>
                   <span style="flex:1; min-width:0">
                     <span class="vname">${v.name}</span>
-                    <span class="vmeta">${v.duration}s · ${(v.sample_rate / 1000).toFixed(1)} kHz${v.transcript ? " · transcript ✓" : ""}</span>
+                    <span class="vmeta">${v.duration}s · ${(v.sample_rate / 1000).toFixed(1)} kHz${v.transcript ? " · " + t("common.transcriptOk") : ""}</span>
                   </span>
-                  ${!v.transcript && html`<span class="tag tag-accent" style="flex:none">no transcript</span>`}
+                  ${!v.transcript && html`<span class="tag tag-accent" style="flex:none">${t("common.noTranscript")}</span>`}
                 </button>`) : html`
                 <div class="dashed-empty" style="padding:18px">
-                  No reference voices yet — upload one on the Voices page.
+                  ${t("studio.noVoices")}
                 </div>`}
               ${caps?.requires_ref_text && selVoice && !selVoice.transcript && html`
                 <div class="notice notice-warn" style="font-size:12.5px">
                   <${IcWarn} size=${14} />
-                  ${selVoice.name} has no transcript — ${engine.title} requires one to clone.
+                  ${t("studio.noTranscriptWarn", { voice: selVoice.name, engine: engine.title })}
                 </div>`}
             </div>`}
         </div>`}
 
         ${compare && html`
         <div class="card elev-sm" style="padding:18px 20px; gap:12px">
-          <div class="kicker">Voice</div>
+          <div class="kicker">${t("studio.voiceKicker")}</div>
           <div style="font-size:13px; color:var(--color-neutral-600)">
-            Same text goes to every selected engine with its defaults.
-            Pick a reference voice to clone with all of them (optional):
+            ${t("studio.compareNote")}
           </div>
           <select class="input" value=${voiceId} onChange=${ev => {
             setVoiceId(ev.target.value);
             setMode(ev.target.value ? "clone" : null);
           }}>
-            <option value="">No reference — engine defaults</option>
+            <option value="">${t("studio.noRefOption")}</option>
             ${voices.value.map(v => html`
-              <option value=${v.id}>${v.name} (${v.duration}s${v.transcript ? " · transcript" : ""})</option>`)}
+              <option value=${v.id}>${v.name} (${v.duration}s${v.transcript ? " · " + t("common.transcriptWord") : ""})</option>`)}
           </select>
         </div>`}
 
         ${!compare && schema.length > 0 && html`
         <div class="card elev-sm" style="padding:18px 20px; gap:14px">
-          <div class="kicker">Parameters — reported by ${engine.title}</div>
+          <div class="kicker">${t("studio.paramsKicker", { engine: engine.title })}</div>
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:16px 22px">
             ${schema.map(p => {
               const v = values[p.name] ?? p.default ?? "";
               const set = val => setValues({ ...values, [p.name]: val });
               return html`<div key=${p.name}>
                 <div class="param-head">
-                  <label>${p.label || p.name}</label>
+                  <label>${tLabel(p.label) || p.name}</label>
                   <span class="pval">${v === "" || v == null ? "—" : v}</span>
                 </div>
                 ${(p.type === "float" || p.type === "int") && p.min != null && p.max != null ? html`
@@ -342,10 +342,10 @@ export function Studio() {
                   </select>`
                 : p.type === "bool" ? html`
                   <label class="check"><input type="checkbox" checked=${!!v}
-                    onChange=${ev => set(ev.target.checked)} /> on</label>`
+                    onChange=${ev => set(ev.target.checked)} /> ${t("studio.boolOn")}</label>`
                 : html`
                   <input class="input" type=${p.type === "str" ? "text" : "number"}
-                         placeholder="default" value=${v}
+                         placeholder=${t("studio.defaultPh")} value=${v}
                          onInput=${ev => set(ev.target.value === "" ? null
                            : (p.type === "str" ? ev.target.value : Number(ev.target.value)))} />`}
               </div>`;
@@ -355,11 +355,11 @@ export function Studio() {
 
         <div class="card elev-sm" style="padding:18px 20px; gap:12px">
           <div style="display:flex; align-items:baseline">
-            <div class="kicker" style="flex:1">Text</div>
+            <div class="kicker" style="flex:1">${t("studio.textKicker")}</div>
             <div style="font-size:12px; color:var(--color-neutral-600); font-variant-numeric:tabular-nums">${charInfo}</div>
           </div>
           <textarea class="input" style="min-height:140px; font-size:15px; line-height:1.7"
-                    placeholder="Paste or type the text to speak…"
+                    placeholder=${t("studio.textPh")}
                     value=${text} onInput=${ev => setText(ev.target.value)}></textarea>
           <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center">
             <label class="seg">
@@ -372,7 +372,7 @@ export function Studio() {
             <button class="btn btn-primary" style="min-height:46px; padding-inline:26px; font-size:14px"
                     disabled=${generating} onClick=${generate}>
               <${IcStudio} size=${15} />
-              ${compare && targets.length > 1 ? `Generate ×${targets.length}` : "Generate"}
+              ${compare && targets.length > 1 ? t("studio.generateN", { n: targets.length }) : t("studio.generate")}
             </button>
           </div>
           ${blockReason && text.length > 0 && html`
@@ -381,11 +381,11 @@ export function Studio() {
       </div>
 
       <div style="display:flex; flex-direction:column; gap:16px; min-width:0">
-        ${resultIds.length > 0 && html`<div class="kicker">Results</div>`}
+        ${resultIds.length > 0 && html`<div class="kicker">${t("studio.resultsKicker")}</div>`}
         ${resultIds.map(id => html`<${ResultCard} jobId=${id} key=${id} />`)}
         ${resultIds.length === 0 && html`
           <div class="dashed-empty">
-            Results land here — playable, downloadable,<br />and saved to History automatically.
+            ${t("studio.resultsEmpty")}
           </div>`}
       </div>
     </div>

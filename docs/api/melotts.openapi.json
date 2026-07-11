@@ -42,7 +42,11 @@
                   "voices": [
                     {
                       "id": "ZH",
-                      "label": "中文(中英混读)"
+                      "label": {
+                        "en": "Chinese (mixed zh/en)",
+                        "fr": "Chinois (mixte zh/en)",
+                        "zh": "中文(中英混读)"
+                      }
                     },
                     {
                       "id": "EN-US",
@@ -73,7 +77,11 @@
                       "max": 2.0,
                       "default": 1.0,
                       "step": 0.05,
-                      "label": "语速"
+                      "label": {
+                        "en": "Speed",
+                        "fr": "Vitesse",
+                        "zh": "语速"
+                      }
                     },
                     {
                       "name": "sdp_ratio",
@@ -82,7 +90,11 @@
                       "max": 1.0,
                       "default": 0.2,
                       "step": 0.05,
-                      "label": "SDP 比例(韵律随机性)"
+                      "label": {
+                        "en": "SDP ratio (prosody variance)",
+                        "fr": "Ratio SDP (variabilité prosodique)",
+                        "zh": "SDP 比例(韵律随机性)"
+                      }
                     }
                   ],
                   "formats": [

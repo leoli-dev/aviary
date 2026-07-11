@@ -43,9 +43,13 @@ class MossNanoEngine:
         "languages": ["zh", "en"],
         "params": [
             {"name": "max_new_frames", "type": "int", "min": 50, "max": 2000,
-             "default": 375, "label": "最大帧数(时长上限)"},
+             "default": 375,
+             "label": {"en": "Max frames (length cap)",
+                       "fr": "Trames max (durée plafonnée)",
+                       "zh": "最大帧数(时长上限)"}},
             {"name": "temperature", "type": "float", "min": 0.1, "max": 1.5,
-             "default": 0.8, "step": 0.05, "label": "温度"},
+             "default": 0.8, "step": 0.05,
+             "label": {"en": "Temperature", "fr": "Température", "zh": "温度"}},
             {"name": "seed", "type": "int", "default": None, "label": "Seed"},
         ],
         "formats": ["wav", "mp3"],
@@ -79,7 +83,8 @@ class MossNanoEngine:
                 txt = ASSETS / f"{preset}.txt"
                 return str(p), (txt.read_text().strip() if txt.exists() else None)
         raise ValueError(
-            "MOSS-TTS-Nano 需要参考音频(克隆模式);请选择参考音或预置 demo 音色")
+            "MOSS-TTS-Nano requires a reference audio (clone mode) — "
+            "pick a reference voice or a preset demo voice")
 
     def synthesize(self, text: str, params: dict,
                    ref_audio: str | None = None,

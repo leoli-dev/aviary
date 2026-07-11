@@ -1,4 +1,5 @@
 import { html, render } from "./h.js";
+import { t } from "./i18n.js";
 import { route, toasts, engines, connectSSE, refreshVoices, fmtGB, go,
          activeJobList } from "./store.js";
 import * as player from "./player.js";
@@ -11,11 +12,11 @@ import { Settings } from "./pages/settings.js";
 import { DialogRoot } from "./components/Dialogs.js";
 
 const PAGES = {
-  engines: { title: "Engines", ico: IcEngines, comp: Engines },
-  studio: { title: "Studio", ico: IcStudio, comp: Studio },
-  voices: { title: "Voices", ico: IcVoices, comp: Voices },
-  history: { title: "History", ico: IcHistory, comp: History },
-  settings: { title: "Settings", ico: IcSettings, comp: Settings },
+  engines: { title: "nav.engines", ico: IcEngines, comp: Engines },
+  studio: { title: "nav.studio", ico: IcStudio, comp: Studio },
+  voices: { title: "nav.voices", ico: IcVoices, comp: Voices },
+  history: { title: "nav.history", ico: IcHistory, comp: History },
+  settings: { title: "nav.settings", ico: IcSettings, comp: Settings },
 };
 // old bookmarks
 const ALIAS = { dashboard: "engines" };
@@ -35,7 +36,7 @@ function App() {
     return html`<button class="${cls} ${cur === id ? "active" : ""}" key=${id}
                         onClick=${() => { player.stop(); go(id); }}>
       <${p.ico} size=${cls === "tab-btn" ? 20 : 17} />
-      <span class=${cls === "nav-btn" ? "grow" : ""}>${p.title}</span>
+      <span class=${cls === "nav-btn" ? "grow" : ""}>${t(p.title)}</span>
       ${cls === "nav-btn" && id === "engines" && html`
         <span style="font-size:11px; font-weight:400; color:var(--color-accent-2-700); display:flex; align-items:center; gap:5px">
           <span class="dot dot-run" style="width:7px; height:7px"></span>${running}
@@ -49,25 +50,27 @@ function App() {
         <img class="brand-mark" src="/assets/aviary-logo.svg" alt="Aviary" />
         <div>
           <div class="brand-name">Aviary</div>
-          <div class="brand-sub">Local TTS engines</div>
+          <div class="brand-sub">${t("app.brandSub")}</div>
         </div>
       </div>
       ${Object.keys(PAGES).map(id => nav(id, "nav-btn"))}
       <div style="flex:1"></div>
       <div class="side-foot">
-        <div class="head"><span class="dot dot-run"></span>${running} running</div>
-        <div>${fmtGB(totalRss)} in memory</div>
-        <div>${active.length ? `${active.length} job${active.length > 1 ? "s" : ""} running` : "No active jobs"}</div>
+        <div class="head"><span class="dot dot-run"></span>${t("app.running", { n: running })}</div>
+        <div>${t("app.inMemory", { v: fmtGB(totalRss) })}</div>
+        <div>${active.length
+          ? t(active.length > 1 ? "app.jobsRunning" : "app.jobRunning", { n: active.length })
+          : t("app.noJobs")}</div>
       </div>
     </aside>
 
     <div class="main">
       <div class="mob-top">
         <img class="brand-mark" src="/assets/aviary-logo.svg" alt="Aviary" />
-        <div class="title">${PAGES[cur].title}</div>
+        <div class="title">${t(PAGES[cur].title)}</div>
         <div style="flex:1"></div>
         <span style="font-size:11.5px; color:var(--color-neutral-600); display:flex; align-items:center; gap:5px">
-          <span class="dot dot-run" style="width:7px; height:7px"></span>${running} running
+          <span class="dot dot-run" style="width:7px; height:7px"></span>${t("app.running", { n: running })}
         </span>
       </div>
       <div class="content"><div class="content-inner"><${Page} /></div></div>
@@ -77,7 +80,7 @@ function App() {
     ${active.length > 0 && cur !== "studio" && html`
       <button class="job-pill" onClick=${() => go("studio")}>
         <span class="dot pulse" style="background:currentColor"></span>
-        ${active.length > 1 ? `${active.length} jobs running…` : "Generating…"}
+        ${active.length > 1 ? t("app.jobsPill", { n: active.length }) : t("app.generating")}
       </button>`}
 
     <${DialogRoot} />

@@ -26,13 +26,18 @@ class IndexTTSEngine:
         "languages": ["zh", "en"],
         "params": [
             {"name": "emotion", "type": "enum", "choices": EMOTIONS,
-             "default": "none", "label": "情绪"},
+             "default": "none",
+             "label": {"en": "Emotion", "fr": "Émotion", "zh": "情绪"}},
             {"name": "emo_alpha", "type": "float", "min": 0.0, "max": 1.0,
-             "default": 0.6, "step": 0.05, "label": "情绪强度"},
+             "default": 0.6, "step": 0.05,
+             "label": {"en": "Emotion strength", "fr": "Intensité de l'émotion",
+                       "zh": "情绪强度"}},
             {"name": "temperature", "type": "float", "min": 0.1, "max": 1.5,
-             "default": 0.8, "step": 0.05, "label": "温度"},
+             "default": 0.8, "step": 0.05,
+             "label": {"en": "Temperature", "fr": "Température", "zh": "温度"}},
             {"name": "speed", "type": "float", "min": 0.5, "max": 2.0,
-             "default": 1.0, "step": 0.05, "label": "语速"},
+             "default": 1.0, "step": 0.05,
+             "label": {"en": "Speed", "fr": "Vitesse", "zh": "语速"}},
             {"name": "seed", "type": "int", "default": None, "label": "Seed"},
         ],
         "formats": ["wav", "mp3"],
@@ -60,7 +65,8 @@ class IndexTTSEngine:
                    ref_text: str | None = None):
         import numpy as np
         if ref_audio is None:
-            raise ValueError("IndexTTS2 需要参考音频(克隆模式);请选择参考音")
+            raise ValueError("IndexTTS2 requires a reference audio "
+                             "(clone mode) — pick a reference voice")
         seed = None
         if params.get("seed") is not None:
             try:

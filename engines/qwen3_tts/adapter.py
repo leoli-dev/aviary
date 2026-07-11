@@ -20,13 +20,18 @@ class Qwen3TTSEngine:
     capabilities = {
         "engine": "qwen3_tts",
         "voice_modes": ["preset_list", "reference_audio"],
-        "voices": [{"id": "default", "label": "默认音色"}],
+        "voices": [{"id": "default",
+                    "label": {"en": "Default voice", "fr": "Voix par défaut",
+                              "zh": "默认音色"}}],
         "languages": ["zh", "en", "ja", "ko", "de", "fr", "es", "it", "pt", "ru"],
         "params": [
             {"name": "temperature", "type": "float", "min": 0.1, "max": 1.5,
-             "default": 0.9, "step": 0.05, "label": "温度"},
+             "default": 0.9, "step": 0.05,
+             "label": {"en": "Temperature", "fr": "Température", "zh": "温度"}},
             {"name": "repetition_penalty", "type": "float", "min": 1.0, "max": 1.5,
-             "default": 1.05, "step": 0.01, "label": "重复惩罚"},
+             "default": 1.05, "step": 0.01,
+             "label": {"en": "Repetition penalty", "fr": "Pénalité de répétition",
+                       "zh": "重复惩罚"}},
             {"name": "seed", "type": "int", "default": None, "label": "Seed"},
         ],
         "formats": ["wav", "mp3"],
@@ -65,7 +70,8 @@ class Qwen3TTSEngine:
         if ref_audio is not None:
             if not ref_text:
                 raise ValueError(
-                    "Qwen3-TTS 克隆需要参考音的转录文本——请在参考音里补充 transcript")
+                    "Qwen3-TTS cloning requires the reference transcript — "
+                    "add a transcript to the reference voice")
             kw["ref_audio"] = ref_audio
             kw["ref_text"] = ref_text
         result = next(self._model.generate(text, **kw))

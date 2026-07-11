@@ -23,15 +23,22 @@ class F5Engine:
     capabilities = {
         "engine": "f5_tts",
         "voice_modes": ["preset_list", "reference_audio"],
-        "voices": [{"id": "builtin", "label": "内置英文样音"}],
+        "voices": [{"id": "builtin",
+                    "label": {"en": "Built-in English sample",
+                              "fr": "Voix d'exemple anglaise intégrée",
+                              "zh": "内置英文样音"}}],
         "languages": ["zh", "en"],
         "params": [
             {"name": "steps", "type": "int", "min": 4, "max": 32,
-             "default": 8, "label": "扩散步数"},
+             "default": 8,
+             "label": {"en": "Diffusion steps",
+                       "fr": "Étapes de diffusion",
+                       "zh": "扩散步数"}},
             {"name": "cfg_strength", "type": "float", "min": 1.0, "max": 4.0,
              "default": 2.0, "step": 0.1, "label": "CFG"},
             {"name": "speed", "type": "float", "min": 0.5, "max": 2.0,
-             "default": 1.0, "step": 0.05, "label": "语速"},
+             "default": 1.0, "step": 0.05,
+             "label": {"en": "Speed", "fr": "Vitesse", "zh": "语速"}},
             {"name": "seed", "type": "int", "default": None, "label": "Seed"},
         ],
         "formats": ["wav", "mp3"],
@@ -69,7 +76,8 @@ class F5Engine:
             ref_audio, ref_text = self._builtin_ref, BUILTIN_REF_TEXT
         elif not ref_text:
             raise ValueError(
-                "F5-TTS 克隆需要参考音的转录文本——请在参考音里补充 transcript")
+                "F5-TTS cloning requires the reference transcript — "
+                "add a transcript to the reference voice")
 
         audio, sr = sf.read(ref_audio, dtype="float32", always_2d=False)
         if audio.ndim > 1:

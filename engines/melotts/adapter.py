@@ -25,14 +25,21 @@ class MeloEngine:
     capabilities = {
         "engine": "melotts",
         "voice_modes": ["preset_list"],
-        "voices": [{"id": k, "label": {"ZH": "中文(中英混读)"}.get(k, k)}
+        "voices": [{"id": k,
+                    "label": {"ZH": {"en": "Chinese (mixed zh/en)",
+                                     "fr": "Chinois (mixte zh/en)",
+                                     "zh": "中文(中英混读)"}}.get(k, k)}
                    for k in PRESETS],
         "languages": ["zh", "en"],
         "params": [
             {"name": "speed", "type": "float", "min": 0.5, "max": 2.0,
-             "default": 1.0, "step": 0.05, "label": "语速"},
+             "default": 1.0, "step": 0.05,
+             "label": {"en": "Speed", "fr": "Vitesse", "zh": "语速"}},
             {"name": "sdp_ratio", "type": "float", "min": 0.0, "max": 1.0,
-             "default": 0.2, "step": 0.05, "label": "SDP 比例(韵律随机性)"},
+             "default": 0.2, "step": 0.05,
+             "label": {"en": "SDP ratio (prosody variance)",
+                       "fr": "Ratio SDP (variabilité prosodique)",
+                       "zh": "SDP 比例(韵律随机性)"}},
         ],
         "formats": ["wav", "mp3"],
         "sample_rate": 44100,

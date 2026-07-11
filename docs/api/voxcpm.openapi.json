@@ -53,7 +53,11 @@
                       "max": 4.0,
                       "default": 2.0,
                       "step": 0.1,
-                      "label": "CFG(音色贴合度)"
+                      "label": {
+                        "en": "CFG (voice adherence)",
+                        "fr": "CFG (fidélité de la voix)",
+                        "zh": "CFG(音色贴合度)"
+                      }
                     },
                     {
                       "name": "inference_timesteps",
@@ -61,7 +65,11 @@
                       "min": 4,
                       "max": 40,
                       "default": 10,
-                      "label": "扩散步数(质量↔速度)"
+                      "label": {
+                        "en": "Diffusion steps (quality↔speed)",
+                        "fr": "Étapes de diffusion (qualité↔vitesse)",
+                        "zh": "扩散步数(质量↔速度)"
+                      }
                     },
                     {
                       "name": "seed",

@@ -98,13 +98,14 @@ export const fmtDur = (s) => {
   return Math.floor(s / 60) + ":" + String(Math.round(s % 60)).padStart(2, "0");
 };
 
+// label is an i18n key — render with t(st.label).
 export const STATUS = {
-  stopped: { label: "Stopped", dot: "var(--color-neutral-400)", pulse: false },
-  installing: { label: "Installing dependencies", dot: "var(--color-accent-500)", pulse: true },
-  starting: { label: "Starting — loading model", dot: "var(--color-accent-500)", pulse: true },
-  ready: { label: "Ready", dot: "var(--color-accent-2-500)", pulse: false },
-  stopping: { label: "Stopping", dot: "var(--color-accent-500)", pulse: true },
-  error: { label: "Error", dot: "var(--color-accent-800)", pulse: false },
+  stopped: { label: "status.stopped", dot: "var(--color-neutral-400)", pulse: false },
+  installing: { label: "status.installing", dot: "var(--color-accent-500)", pulse: true },
+  starting: { label: "status.starting", dot: "var(--color-accent-500)", pulse: true },
+  ready: { label: "status.ready", dot: "var(--color-accent-2-500)", pulse: false },
+  stopping: { label: "status.stopping", dot: "var(--color-accent-500)", pulse: true },
+  error: { label: "status.error", dot: "var(--color-accent-800)", pulse: false },
 };
 
 export const activeJobList = () =>

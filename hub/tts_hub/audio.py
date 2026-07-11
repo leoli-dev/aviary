@@ -81,15 +81,19 @@ def normalize_upload(data: bytes, out_path: Path) -> dict:
 
 
 def upload_warnings(duration: float, sr: int, peak: float, rms: float) -> list[str]:
+    # Canonical English phrasings — the WebUI translates these known
+    # patterns (static/js/i18n.js); keep wording and units in sync.
     w = []
     if duration < 3:
-        w.append(f"很短({duration:.1f}s)——建议 3–30s 的参考音频")
+        w.append(f"Quite short ({duration:.1f} s) — "
+                 "3–30 s of reference audio works best")
     if duration > 30:
-        w.append(f"较长({duration:.0f}s)——多数引擎只用前 ~10–30s")
+        w.append(f"Quite long ({duration:.0f} s) — "
+                 "most engines use only the first ~10–30 s")
     if sr < 16000:
-        w.append(f"采样率偏低({sr} Hz)——克隆保真度可能受影响")
+        w.append(f"Low sample rate ({sr} Hz) — clone fidelity may suffer")
     if peak >= 0.999:
-        w.append("检测到削波(clipping)")
+        w.append("Clipping detected")
     if rms < 0.005:
-        w.append("音量极低或近乎静音")
+        w.append("Very low volume — near silence")
     return w

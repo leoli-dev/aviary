@@ -43,7 +43,11 @@
                   "voices": [
                     {
                       "id": "builtin",
-                      "label": "内置英文样音"
+                      "label": {
+                        "en": "Built-in English sample",
+                        "fr": "Voix d'exemple anglaise intégrée",
+                        "zh": "内置英文样音"
+                      }
                     }
                   ],
                   "languages": [
@@ -57,7 +61,11 @@
                       "min": 4,
                       "max": 32,
                       "default": 8,
-                      "label": "扩散步数"
+                      "label": {
+                        "en": "Diffusion steps",
+                        "fr": "Étapes de diffusion",
+                        "zh": "扩散步数"
+                      }
                     },
                     {
                       "name": "cfg_strength",
@@ -75,7 +83,11 @@
                       "max": 2.0,
                       "default": 1.0,
                       "step": 0.05,
-                      "label": "语速"
+                      "label": {
+                        "en": "Speed",
+                        "fr": "Vitesse",
+                        "zh": "语速"
+                      }
                     },
                     {
                       "name": "seed",

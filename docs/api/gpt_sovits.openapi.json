@@ -60,7 +60,11 @@
                         "yue"
                       ],
                       "default": "auto",
-                      "label": "文本语言"
+                      "label": {
+                        "en": "Text language",
+                        "fr": "Langue du texte",
+                        "zh": "文本语言"
+                      }
                     },
                     {
                       "name": "prompt_lang",
@@ -73,7 +77,11 @@
                         "yue"
                       ],
                       "default": "zh",
-                      "label": "参考音语言"
+                      "label": {
+                        "en": "Reference language",
+                        "fr": "Langue de la référence",
+                        "zh": "参考音语言"
+                      }
                     },
                     {
                       "name": "top_k",
@@ -90,7 +98,11 @@
                       "max": 2.0,
                       "default": 1.0,
                       "step": 0.05,
-                      "label": "温度"
+                      "label": {
+                        "en": "Temperature",
+                        "fr": "Température",
+                        "zh": "温度"
+                      }
                     },
                     {
                       "name": "speed_factor",
@@ -99,7 +111,11 @@
                       "max": 2.0,
                       "default": 1.0,
                       "step": 0.05,
-                      "label": "语速"
+                      "label": {
+                        "en": "Speed",
+                        "fr": "Vitesse",
+                        "zh": "语速"
+                      }
                     }
                   ],
                   "formats": [

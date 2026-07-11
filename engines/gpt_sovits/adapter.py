@@ -33,15 +33,21 @@ class GPTSoVITSEngine:
         "languages": ["zh", "en", "ja", "ko", "yue"],
         "params": [
             {"name": "text_lang", "type": "enum", "choices": LANGS,
-             "default": "auto", "label": "文本语言"},
+             "default": "auto",
+             "label": {"en": "Text language", "fr": "Langue du texte",
+                       "zh": "文本语言"}},
             {"name": "prompt_lang", "type": "enum", "choices": LANGS[1:],
-             "default": "zh", "label": "参考音语言"},
+             "default": "zh",
+             "label": {"en": "Reference language", "fr": "Langue de la référence",
+                       "zh": "参考音语言"}},
             {"name": "top_k", "type": "int", "min": 1, "max": 40,
              "default": 5, "label": "Top-K"},
             {"name": "temperature", "type": "float", "min": 0.1, "max": 2.0,
-             "default": 1.0, "step": 0.05, "label": "温度"},
+             "default": 1.0, "step": 0.05,
+             "label": {"en": "Temperature", "fr": "Température", "zh": "温度"}},
             {"name": "speed_factor", "type": "float", "min": 0.5, "max": 2.0,
-             "default": 1.0, "step": 0.05, "label": "语速"},
+             "default": 1.0, "step": 0.05,
+             "label": {"en": "Speed", "fr": "Vitesse", "zh": "语速"}},
         ],
         "formats": ["wav", "mp3"],
         "sample_rate": 32000,
@@ -86,7 +92,8 @@ class GPTSoVITSEngine:
         import numpy as np
         import soundfile as sf
         if ref_audio is None:
-            raise ValueError("GPT-SoVITS 需要参考音频(克隆模式);请选择参考音")
+            raise ValueError("GPT-SoVITS requires a reference audio "
+                             "(clone mode) — pick a reference voice")
         body = {
             "text": text,
             "text_lang": str(params.get("text_lang") or "auto"),

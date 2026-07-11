@@ -1,5 +1,6 @@
 import { html, useEffect } from "../h.js";
 import { api } from "../api.js";
+import { t, tBackend } from "../i18n.js";
 import { voices, refreshVoices, toast, dialog, confirmDialog, go, studioPreset } from "../store.js";
 import * as player from "../player.js";
 import { IcUpload, IcTrash, IcWarn, IcPlay, IcPause } from "../icons.js";
@@ -9,14 +10,14 @@ export function Voices() {
   const list = voices.value;
 
   const del = (v) => confirmDialog(
-    `Delete "${v.name}"?`,
-    "The reference audio file is removed. Engines that cloned from it keep their finished generations.",
-    "Delete",
+    t("voices.deleteTitle", { name: v.name }),
+    t("voices.deleteBody"),
+    t("common.delete"),
     async () => {
       try { await api.del(`/api/voices/${v.id}`); await refreshVoices(); }
       catch (err) { toast(err.message); }
       dialog.value = null;
-      toast(`Deleted ${v.name}`);
+      toast(t("voices.deletedToast", { name: v.name }));
     });
 
   const useIt = (v) => {
@@ -27,12 +28,12 @@ export function Voices() {
   return html`<div>
     <div class="page-head">
       <div class="lead">
-        <h2>Reference voices</h2>
-        <p class="text-muted">Upload once, clone with any engine that supports it. 3–30 s of clean speech works best.</p>
+        <h2>${t("voices.title")}</h2>
+        <p class="text-muted">${t("voices.tagline")}</p>
       </div>
       <button class="btn btn-primary" style="min-height:44px"
               onClick=${() => { dialog.value = { type: "upload" }; }}>
-        <${IcUpload} size=${15} /> Upload voice
+        <${IcUpload} size=${15} /> ${t("voices.upload")}
       </button>
     </div>
 
@@ -43,7 +44,7 @@ export function Voices() {
         const warns = v.warnings ? JSON.parse(v.warnings) : [];
         return html`<div class="card elev-sm" style="padding:15px 18px; gap:10px" key=${v.id}>
           <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap">
-            <button class="play-btn alt" title="Play / pause"
+            <button class="play-btn alt" title=${t("common.playPause")}
                     onClick=${() => player.toggle(key, `/api/voices/${v.id}/audio`)}>
               ${isPlaying ? html`<${IcPause} size=${15} />` : html`<${IcPlay} size=${15} />`}
             </button>
@@ -54,17 +55,17 @@ export function Voices() {
               </div>
             </div>
             ${v.transcript
-              ? html`<span class="tag tag-accent-2">transcript ✓</span>`
-              : html`<span class="tag tag-neutral">no transcript</span>`}
+              ? html`<span class="tag tag-accent-2">${t("common.transcriptOk")}</span>`
+              : html`<span class="tag tag-neutral">${t("common.noTranscript")}</span>`}
             <button class="btn btn-secondary" style="min-height:40px; font-size:12.5px"
-                    onClick=${() => useIt(v)}>Clone with it</button>
-            <button class="btn btn-secondary btn-icon" title="Delete" onClick=${() => del(v)}>
+                    onClick=${() => useIt(v)}>${t("voices.cloneWithIt")}</button>
+            <button class="btn btn-secondary btn-icon" title=${t("common.delete")} onClick=${() => del(v)}>
               <${IcTrash} size=${15} />
             </button>
           </div>
           ${warns.map(w => html`
             <div class="notice notice-warn" style="font-size:12.5px; padding:9px 14px">
-              <${IcWarn} size=${14} /> ${w}
+              <${IcWarn} size=${14} /> ${tBackend(w)}
             </div>`)}
         </div>`;
       })}
@@ -72,13 +73,11 @@ export function Voices() {
 
     ${!list.length && html`
       <div class="dashed-empty">
-        No reference voices yet. Upload 3–30 seconds of clean single-speaker audio
-        and clone that voice with any supporting engine.
+        ${t("voices.empty")}
       </div>`}
 
     <div class="foot-note">
-      A matching transcript noticeably improves clone similarity — and some engines
-      (Qwen3-TTS, F5-TTS) require it. On iPhone: record in Voice Memos, then upload the file here.
+      ${t("voices.footNote")}
     </div>
   </div>`;
 }

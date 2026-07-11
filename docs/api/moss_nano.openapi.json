@@ -51,7 +51,11 @@
                       "min": 50,
                       "max": 2000,
                       "default": 375,
-                      "label": "最大帧数(时长上限)"
+                      "label": {
+                        "en": "Max frames (length cap)",
+                        "fr": "Trames max (durée plafonnée)",
+                        "zh": "最大帧数(时长上限)"
+                      }
                     },
                     {
                       "name": "temperature",
@@ -60,7 +64,11 @@
                       "max": 1.5,
                       "default": 0.8,
                       "step": 0.05,
-                      "label": "温度"
+                      "label": {
+                        "en": "Temperature",
+                        "fr": "Température",
+                        "zh": "温度"
+                      }
                     },
                     {
                       "name": "seed",
