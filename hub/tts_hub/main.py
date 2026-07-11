@@ -1,0 +1,63 @@
+"""Hub entrypoint: FastAPI app on :5050 (API + static WebUI)."""
+from __future__ import annotations
+
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.responses import PlainTextResponse
+from fastapi.staticfiles import StaticFiles
+
+from . import config as C
+from .api import build_router
+from .db import DB
+from .events import Broadcaster
+from .jobs import JobManager
+from .supervisor import Supervisor
+
+logging.basicConfig(level=logging.INFO,
+                    format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+
+def create_app() -> FastAPI:
+    cfg = C.load_config()
+    events = Broadcaster()
+    sup = Supervisor(C.scan_manifests(cfg), cfg, events)
+    db = DB(cfg.data_path / "hub.db")
+    jobs = JobManager(sup, db, events, cfg.data_path)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        await sup.startup()
+        yield
+        await sup.shutdown()
+
+    app = FastAPI(title="macos-tts-hub", version="0.1.0", lifespan=lifespan)
+    app.state.cfg = cfg
+    app.state.events = events
+    app.state.supervisor = sup
+    app.state.db = db
+    app.state.jobs = jobs
+
+    @app.exception_handler(KeyError)
+    async def unknown_id(_, exc: KeyError):
+        return PlainTextResponse(f"not found: {exc}", status_code=404)
+
+    app.include_router(build_router(app.state))
+    # No GZip middleware: SSE streams must never pass through gzip (Safari
+    # buffers compressed streams), and audio goes out via FileResponse.
+    app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="webui")
+    return app
+
+
+def main():
+    import uvicorn
+    cfg = C.load_config()
+    uvicorn.run(create_app(), host=cfg.host, port=cfg.port, log_level="info")
+
+
+if __name__ == "__main__":
+    main()

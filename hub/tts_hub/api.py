@@ -1,0 +1,244 @@
+"""Hub REST API (WebUI-facing; workers keep their own TTS contract)."""
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import datetime
+import uuid
+from pathlib import Path
+from typing import Optional
+
+from fastapi import APIRouter, File, Form, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from sse_starlette.sse import EventSourceResponse
+
+from . import config as C
+from .events import sse_dict
+
+
+def build_router(app_state) -> APIRouter:
+    r = APIRouter(prefix="/api")
+    sup = app_state.supervisor
+    jobs = app_state.jobs
+    db = app_state.db
+    events = app_state.events
+    cfg = app_state.cfg
+
+    # ---- engines --------------------------------------------------------
+    @r.get("/engines")
+    async def engines_list(caps: bool = True):
+        return sup.snapshots(with_caps=caps)
+
+    def _engine_or_404(engine_id: str):
+        eng = sup.engines.get(engine_id)
+        if not eng:
+            raise KeyError(engine_id)
+        return eng
+
+    @r.post("/engines/{engine_id}/start")
+    async def engine_start(engine_id: str):
+        eng = _engine_or_404(engine_id)
+        asyncio.create_task(eng.start())
+        return {"ok": True}
+
+    @r.post("/engines/{engine_id}/stop")
+    async def engine_stop(engine_id: str):
+        eng = _engine_or_404(engine_id)
+        asyncio.create_task(eng.stop())
+        return {"ok": True}
+
+    @r.post("/engines/{engine_id}/restart")
+    async def engine_restart(engine_id: str):
+        eng = _engine_or_404(engine_id)
+
+        async def _restart():
+            await eng.stop()
+            await eng.start()
+        asyncio.create_task(_restart())
+        return {"ok": True}
+
+    @r.get("/engines/{engine_id}/logs")
+    async def engine_logs(engine_id: str, tail: int = 200):
+        eng = _engine_or_404(engine_id)
+        return {"lines": list(eng.log_ring)[-tail:]}
+
+    @r.get("/engines/{engine_id}/logs/stream")
+    async def engine_logs_stream(engine_id: str, request: Request):
+        eng = _engine_or_404(engine_id)
+
+        async def gen():
+            q: asyncio.Queue = asyncio.Queue(maxsize=512)
+            eng.log_subs.add(q)
+            try:
+                yield sse_dict("log_snapshot", {"lines": list(eng.log_ring)})
+                while not await request.is_disconnected():
+                    with contextlib.suppress(asyncio.TimeoutError):
+                        line = await asyncio.wait_for(q.get(), timeout=15)
+                        yield sse_dict("log", {"line": line})
+            finally:
+                eng.log_subs.discard(q)
+        return EventSourceResponse(gen())
+
+    @r.post("/engines/rescan")
+    async def engines_rescan():
+        new_cfg = C.load_config()
+        sup.rescan(C.scan_manifests(new_cfg))
+        return {"ok": True, "engines": [e for e in sup.engines]}
+
+    # ---- firehose ---------------------------------------------------------
+    @r.get("/events")
+    async def events_stream(request: Request):
+        async def gen():
+            yield sse_dict("snapshot", {
+                "engines": sup.snapshots(with_caps=True),
+                "jobs": jobs.active_snapshots(),
+            })
+            async for event, data in events.subscribe():
+                if await request.is_disconnected():
+                    break
+                yield sse_dict(event, data)
+        return EventSourceResponse(gen(), ping=15)
+
+    # ---- generation -------------------------------------------------------
+    @r.post("/generate", status_code=202)
+    async def generate(request: Request):
+        body = await request.json()
+        engine_id = body.get("engine") or ""
+        text = (body.get("text") or "").strip()
+        if engine_id not in sup.engines:
+            return PlainTextResponse(f"unknown engine: {engine_id}", status_code=404)
+        if not text:
+            return PlainTextResponse("empty text", status_code=400)
+        job = jobs.submit(engine_id, text, dict(body.get("params") or {}),
+                          body.get("voice_id") or None,
+                          body.get("response_format") or "wav")
+        return JSONResponse({"job_id": job.id}, status_code=202)
+
+    @r.get("/jobs/{job_id}")
+    async def job_get(job_id: str):
+        job = jobs.jobs.get(job_id)
+        if not job:
+            return PlainTextResponse("unknown job", status_code=404)
+        return job.snapshot()
+
+    @r.post("/jobs/{job_id}/cancel")
+    async def job_cancel(job_id: str):
+        return {"ok": jobs.cancel(job_id)}
+
+    @r.get("/jobs/{job_id}/audio")
+    async def job_audio(job_id: str, download: bool = False):
+        row = db.one("SELECT * FROM history WHERE id=?", (job_id,))
+        if not row or not Path(row["path"]).exists():
+            return PlainTextResponse("no audio for this job", status_code=404)
+        media = "audio/mpeg" if row["format"] == "mp3" else "audio/wav"
+        fname = f"{row['engine']}-{job_id}.{row['format']}"
+        return FileResponse(row["path"], media_type=media,
+                            filename=fname if download else None)
+
+    # ---- voices -----------------------------------------------------------
+    @r.get("/voices")
+    async def voices_list():
+        return db.query("SELECT * FROM voices ORDER BY created_at DESC")
+
+    @r.post("/voices", status_code=201)
+    async def voice_upload(request: Request,
+                           file: UploadFile = File(...),
+                           name: str = Form(...),
+                           transcript: Optional[str] = Form(None),
+                           language: Optional[str] = Form(None)):
+        clen = int(request.headers.get("content-length") or 0)
+        if clen > cfg.max_upload_mb * 1024 * 1024:
+            return PlainTextResponse(
+                f"upload too large (>{cfg.max_upload_mb}MB)", status_code=413)
+        data = await file.read()
+        vid = uuid.uuid4().hex[:12]
+        out = jobs.voices_dir / f"{vid}.wav"
+        try:
+            from .audio import normalize_upload
+            meta = normalize_upload(data, out)
+        except RuntimeError as exc:
+            out.unlink(missing_ok=True)
+            return PlainTextResponse(f"cannot decode audio: {exc}", status_code=422)
+        db.execute(
+            "INSERT INTO voices (id, created_at, name, transcript, language,"
+            " duration, sample_rate, path, size) VALUES (?,?,?,?,?,?,?,?,?)",
+            (vid, datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
+             name.strip() or vid, (transcript or "").strip() or None,
+             (language or "").strip() or None,
+             meta["duration"], meta["sample_rate"], str(out), meta["size"]))
+        events.publish("voices_changed", {"id": vid})
+        return {"voice_id": vid, **meta}
+
+    @r.delete("/voices/{voice_id}")
+    async def voice_delete(voice_id: str):
+        row = db.one("SELECT * FROM voices WHERE id=?", (voice_id,))
+        if not row:
+            return PlainTextResponse("unknown voice", status_code=404)
+        Path(row["path"]).unlink(missing_ok=True)
+        db.execute("DELETE FROM voices WHERE id=?", (voice_id,))
+        events.publish("voices_changed", {"id": voice_id})
+        return {"ok": True}
+
+    @r.get("/voices/{voice_id}/audio")
+    async def voice_audio(voice_id: str):
+        row = db.one("SELECT * FROM voices WHERE id=?", (voice_id,))
+        if not row or not Path(row["path"]).exists():
+            return PlainTextResponse("unknown voice", status_code=404)
+        return FileResponse(row["path"], media_type="audio/wav")
+
+    # ---- history ------------------------------------------------------------
+    @r.get("/history")
+    async def history_list(limit: int = 50, offset: int = 0):
+        return db.query(
+            "SELECT id, created_at, engine, substr(text,1,120) AS text_preview,"
+            " length(text) AS text_len, voice_mode, voice, voice_id, params,"
+            " format, duration, rtf, sample_rate, size"
+            " FROM history ORDER BY created_at DESC LIMIT ? OFFSET ?",
+            (limit, offset))
+
+    @r.get("/history/{item_id}")
+    async def history_get(item_id: str):
+        row = db.one("SELECT * FROM history WHERE id=?", (item_id,))
+        if not row:
+            return PlainTextResponse("not found", status_code=404)
+        return row
+
+    @r.get("/history/{item_id}/audio")
+    async def history_audio(item_id: str, download: bool = False):
+        return await job_audio(item_id, download)
+
+    @r.delete("/history/{item_id}")
+    async def history_delete(item_id: str):
+        row = db.one("SELECT * FROM history WHERE id=?", (item_id,))
+        if not row:
+            return PlainTextResponse("not found", status_code=404)
+        Path(row["path"]).unlink(missing_ok=True)
+        db.execute("DELETE FROM history WHERE id=?", (item_id,))
+        return {"ok": True}
+
+    # ---- config ------------------------------------------------------------
+    @r.get("/config")
+    async def config_get():
+        return {"hub": {"host": cfg.host, "port": cfg.port,
+                        "data_dir": cfg.data_dir,
+                        "retention_days": cfg.retention_days,
+                        "max_upload_mb": cfg.max_upload_mb},
+                "engines": cfg.engines}
+
+    @r.put("/config")
+    async def config_put(request: Request):
+        body = await request.json()
+        hub = body.get("hub") or {}
+        for k in ("host", "data_dir"):
+            if k in hub:
+                setattr(cfg, k, str(hub[k]))
+        for k in ("port", "retention_days", "max_upload_mb"):
+            if k in hub:
+                setattr(cfg, k, int(hub[k]))
+        if isinstance(body.get("engines"), dict):
+            cfg.engines = body["engines"]
+        C.save_config(cfg)
+        sup.rescan(C.scan_manifests(cfg))
+        return {"ok": True, "note": "hub host/port changes need a hub restart"}
+
+    return r

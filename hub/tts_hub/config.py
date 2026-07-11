@@ -1,0 +1,108 @@
+"""Global config: repo-root config.toml, engine manifests, data dirs."""
+from __future__ import annotations
+
+import dataclasses
+import os
+import tomllib
+from pathlib import Path
+
+import tomli_w
+
+# Repo root = two levels up from this file (hub/tts_hub/config.py).
+ROOT = Path(os.environ.get("TTS_HUB_ROOT", Path(__file__).resolve().parents[2]))
+CONFIG_PATH = ROOT / "config.toml"
+ENGINES_DIR = ROOT / "engines"
+
+
+@dataclasses.dataclass
+class HubConfig:
+    host: str = "0.0.0.0"
+    port: int = 5050
+    data_dir: str = "data"
+    retention_days: int = 0          # history retention; 0 = keep forever
+    max_upload_mb: int = 100
+    engines: dict = dataclasses.field(default_factory=dict)  # per-engine overrides
+
+    @property
+    def data_path(self) -> Path:
+        p = Path(self.data_dir)
+        return p if p.is_absolute() else ROOT / p
+
+
+def load_config() -> HubConfig:
+    raw: dict = {}
+    if CONFIG_PATH.exists():
+        raw = tomllib.loads(CONFIG_PATH.read_text())
+    hub = raw.get("hub", {})
+    cfg = HubConfig(
+        host=hub.get("host", "0.0.0.0"),
+        port=int(hub.get("port", 5050)),
+        data_dir=hub.get("data_dir", "data"),
+        retention_days=int(hub.get("retention_days", 0)),
+        max_upload_mb=int(hub.get("max_upload_mb", 100)),
+        engines=raw.get("engines", {}),
+    )
+    for sub in ("audio", "voices", "logs", "run"):
+        (cfg.data_path / sub).mkdir(parents=True, exist_ok=True)
+    return cfg
+
+
+def save_config(cfg: HubConfig) -> None:
+    doc = {
+        "hub": {
+            "host": cfg.host, "port": cfg.port, "data_dir": cfg.data_dir,
+            "retention_days": cfg.retention_days,
+            "max_upload_mb": cfg.max_upload_mb,
+        },
+        "engines": cfg.engines,
+    }
+    CONFIG_PATH.write_text(tomli_w.dumps(doc))
+
+
+@dataclasses.dataclass
+class EngineManifest:
+    id: str                 # directory name
+    name: str
+    title: str
+    port: int
+    backend: str
+    python: str
+    module: str
+    autostart: bool = False
+    idle_unload_min: int = 0
+    env: dict = dataclasses.field(default_factory=dict)
+    dir: Path = None  # type: ignore[assignment]
+    install_brew: list = dataclasses.field(default_factory=list)
+    install_post: list = dataclasses.field(default_factory=list)
+
+
+def scan_manifests(cfg: HubConfig) -> dict[str, EngineManifest]:
+    """Discover engines/*/engine.toml, applying config.toml overrides."""
+    found: dict[str, EngineManifest] = {}
+    if not ENGINES_DIR.exists():
+        return found
+    for d in sorted(ENGINES_DIR.iterdir()):
+        mf = d / "engine.toml"
+        if not d.is_dir() or not mf.exists():
+            continue
+        raw = tomllib.loads(mf.read_text())
+        eng = raw.get("engine", {})
+        over = cfg.engines.get(d.name, {})
+        m = EngineManifest(
+            id=d.name,
+            name=eng.get("name", d.name),
+            title=eng.get("title", eng.get("name", d.name)),
+            port=int(over.get("port", eng.get("port", 0))),
+            backend=eng.get("backend", "unknown"),
+            python=str(eng.get("python", "3.12")),
+            module=eng.get("module", "adapter:Engine"),
+            autostart=bool(over.get("autostart", eng.get("autostart", False))),
+            idle_unload_min=int(over.get("idle_unload_min",
+                                         eng.get("idle_unload_min", 0))),
+            env={**eng.get("env", {}), **over.get("env", {})},
+            dir=d,
+            install_brew=raw.get("install", {}).get("brew", []),
+            install_post=raw.get("install", {}).get("post", []),
+        )
+        found[m.id] = m
+    return found

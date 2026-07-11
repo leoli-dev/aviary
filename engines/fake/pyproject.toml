@@ -1,0 +1,9 @@
+[project]
+name = "tts-engine-fake"
+version = "0.1.0"
+description = "Test-tone engine: exercises the full hub pipeline without a model"
+requires-python = ">=3.12"
+dependencies = ["tts-hub-sdk"]
+
+[tool.uv.sources]
+tts-hub-sdk = { path = "../../sdk", editable = true }

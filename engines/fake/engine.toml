@@ -1,0 +1,9 @@
+[engine]
+name = "fake"
+title = "Fake (test tones)"
+port = 5099
+backend = "none"
+python = "3.12"
+module = "adapter:FakeEngine"
+autostart = false
+idle_unload_min = 0
