@@ -1,0 +1,12 @@
+[project]
+name = "tts-engine-f5-tts"
+version = "0.1.0"
+description = "F5-TTS worker (f5-tts-mlx) — low-friction fast tier, zh/en cloning"
+requires-python = ">=3.12"
+dependencies = [
+    "f5-tts-mlx",
+    "tts-hub-sdk",
+]
+
+[tool.uv.sources]
+tts-hub-sdk = { path = "../../sdk", editable = true }

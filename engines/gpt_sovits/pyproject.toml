@@ -1,0 +1,13 @@
+[project]
+name = "tts-engine-gpt-sovits"
+version = "0.1.0"
+description = "GPT-SoVITS worker: wraps the official api_v2.py as an internal subprocess"
+requires-python = ">=3.10,<3.11"
+dependencies = [
+    "httpx>=0.27",
+    "huggingface-hub>=0.23",
+    "tts-hub-sdk",
+]
+
+[tool.uv.sources]
+tts-hub-sdk = { path = "../../sdk", editable = true }

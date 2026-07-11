@@ -1,0 +1,9 @@
+[engine]
+name = "f5_tts"
+title = "F5-TTS"
+port = 5054
+backend = "mlx"
+python = "3.12"
+module = "adapter:F5Engine"
+autostart = false
+idle_unload_min = 30

@@ -23,6 +23,9 @@ export function Studio() {
   const [fmt, setFmt] = useState("wav");
   const [jobId, setJobId] = useState(null);
   const [showUpload, setShowUpload] = useState(false);
+  const [abMode, setAbMode] = useState(false);
+  const [abSel, setAbSel] = useState([]);        // engine ids for A/B
+  const [abJobs, setAbJobs] = useState({});      // engine id -> job id
 
   // Hash query (#studio?engine=x) and History "载入 Studio" hand-off.
   useEffect(() => {
@@ -57,7 +60,24 @@ export function Studio() {
   const job = jobId ? jobs.value[jobId] : null;
   const generating = job && ["queued", "starting_engine", "running"].includes(job.status);
 
+  const generateAB = async () => {
+    if (!text.trim()) { toast("输入要合成的文本", true); return; }
+    if (abSel.length < 2) { toast("A/B 对比至少选两个引擎", true); return; }
+    const out = {};
+    for (const id of abSel) {
+      try {
+        const res = await api.post("/api/generate", {
+          engine: id, text, params: {},
+          voice_id: voiceId || null, response_format: fmt,
+        });
+        out[id] = res.job_id;
+      } catch (err) { toast(`${id} 提交失败:` + err.message, true); }
+    }
+    setAbJobs(out);
+  };
+
   const generate = async () => {
+    if (abMode) return generateAB();
     if (!engine) { toast("先选择一个引擎", true); return; }
     if (!text.trim()) { toast("输入要合成的文本", true); return; }
     if (voiceMode === "clone" && !voiceId) { toast("选择参考音,或先上传一个", true); return; }
@@ -85,7 +105,22 @@ export function Studio() {
       <div class="card panel">
         <h4>输入</h4>
         <div class="field">
-          <label>引擎</label>
+          <label style="display:flex;align-items:center;gap:12px">引擎
+            <span style="flex:1"></span>
+            <label style="font-weight:400;font-size:12.5px;display:flex;gap:5px;align-items:center">
+              <input type="checkbox" checked=${abMode}
+                     onChange=${e => setAbMode(e.target.checked)} /> A/B 对比
+            </label>
+          </label>
+          ${abMode ? html`<div style="display:flex;flex-wrap:wrap;gap:4px 16px">
+            ${list.map(e => html`<label style="font-size:13.5px;display:flex;gap:6px;align-items:center">
+              <input type="checkbox" checked=${abSel.includes(e.id)}
+                     onChange=${ev => setAbSel(ev.target.checked
+                       ? [...abSel, e.id] : abSel.filter(x => x !== e.id))} />
+              ${e.title}
+            </label>`)}
+            <div class="hint" style="width:100%">同一段文本发给所有勾选引擎(各用默认参数)并排试听;选了参考音则一并克隆。</div>
+          </div>` : html`
           <select value=${engineId || ""} onChange=${e => setEngineId(e.target.value || null)}>
             <option value="">选择引擎…</option>
             ${list.map(e => html`<option value=${e.id}>
@@ -94,10 +129,19 @@ export function Studio() {
           </select>
           ${engine && engine.status !== "ready" && html`<div class="hint">
             该引擎未在运行——提交生成时会自动启动(首次可能需要安装依赖/下载模型)。
-          </div>`}
+          </div>`}`}
         </div>
 
-        ${engine && (canClone || hasPresets || hasDescription) && html`<div class="field">
+        ${abMode && html`<div class="field">
+          <label>参考音(可选——选了就走克隆)</label>
+          <select value=${voiceId} onChange=${e => setVoiceId(e.target.value)}>
+            <option value="">不用参考音(各引擎默认)</option>
+            ${voices.value.map(v => html`<option value=${v.id}>
+              ${v.name}(${v.duration}s${v.transcript ? " · 有转录" : ""})
+            </option>`)}
+          </select>
+        </div>`}
+        ${!abMode && engine && (canClone || hasPresets || hasDescription) && html`<div class="field">
           <label>音色</label>
           ${canClone && !cloneOnly && html`<div class="seg" role="group" style="margin-bottom:8px">
             <button class=${voiceMode === "direct" ? "on" : ""}
@@ -133,7 +177,7 @@ export function Studio() {
                     placeholder=${SAMPLE}></textarea>
         </div>
 
-        ${schema.length > 0 && html`<details>
+        ${!abMode && schema.length > 0 && html`<details>
           <summary style="cursor:pointer;font-size:13px;color:var(--text-dim);margin-bottom:10px">参数</summary>
           <${ParamForm} schema=${schema} values=${values} onChange=${setValues} />
         </details>`}
@@ -151,8 +195,31 @@ export function Studio() {
 
       <div class="card panel">
         <h4>结果</h4>
-        ${!job && html`<div class="empty"><span class="big mono">♪</span>生成结果会出现在这里</div>`}
-        ${job && generating && html`<div>
+        ${abMode && html`<div>
+          ${!Object.keys(abJobs).length && html`<div class="empty"><span class="big mono">A|B</span>并排结果会出现在这里</div>`}
+          ${Object.entries(abJobs).map(([eid, jid]) => {
+            const j = jobs.value[jid];
+            const eng2 = list.find(e => e.id === eid);
+            return html`<div key=${jid} style="margin-bottom:18px">
+              <div class="ecard-head" style="padding:0 0 6px">
+                <h3 style="font-size:13.5px">${eng2?.title || eid}</h3>
+                ${j?.status === "done" && html`<span class="badge">RTF ${j.rtf}</span>`}
+              </div>
+              ${!j || ["queued", "starting_engine", "running"].includes(j.status)
+                ? html`<div class="progress-row" style="margin:4px 0">
+                    <div class="progress-track"><div class="progress-fill"
+                      style="transform:scaleX(${j?.progress || 0.03})"></div></div>
+                    <span class="mono muted" style="font-size:11px">${j?.status === "starting_engine" ? "启动引擎…" : "合成中…"}</span>
+                  </div>`
+                : j.status === "done"
+                ? html`<${Player} src=${`/api/jobs/${jid}/audio`}
+                       downloadName=${`${eid}-${jid}.${j.format}`} />`
+                : html`<div class="ecard-status" style="padding:0"><span class="err">${j.status}:${j.error || ""}</span></div>`}
+            </div>`;
+          })}
+        </div>`}
+        ${!abMode && !job && html`<div class="empty"><span class="big mono">♪</span>生成结果会出现在这里</div>`}
+        ${!abMode && job && generating && html`<div>
           <div class="progress-row">
             <div class="progress-track">
               <div class="progress-fill" style="transform:scaleX(${job.progress || 0.02})"></div>
@@ -164,10 +231,10 @@ export function Studio() {
             ${job.status === "starting_engine" ? "正在启动引擎(首次启动需加载模型)…" : "正在合成…"}
           </p>
         </div>`}
-        ${job?.status === "error" && html`<div class="ecard-status" style="padding:0">
+        ${!abMode && job?.status === "error" && html`<div class="ecard-status" style="padding:0">
           <span class="err">失败:${job.error}</span></div>`}
-        ${job?.status === "cancelled" && html`<p class="muted">已取消。</p>`}
-        ${job?.status === "done" && html`<div>
+        ${!abMode && job?.status === "cancelled" && html`<p class="muted">已取消。</p>`}
+        ${!abMode && job?.status === "done" && html`<div>
           <${Player} src=${`/api/jobs/${job.id}/audio`}
                      downloadName=${`${job.engine}-${job.id}.${job.format}`} />
           <div class="result-meta">

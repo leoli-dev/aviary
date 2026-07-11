@@ -1,0 +1,18 @@
+[engine]
+name = "gpt_sovits"
+title = "GPT-SoVITS"
+port = 5053
+backend = "pytorch-cpu"
+python = "3.10"
+module = "adapter:GPTSoVITSEngine"
+autostart = false
+idle_unload_min = 30
+
+[install]
+brew = ["cmake"]
+post = [
+    "test -d vendor/GPT-SoVITS || git clone --depth 1 https://github.com/RVC-Boss/GPT-SoVITS vendor/GPT-SoVITS",
+    "uv pip install -r vendor/GPT-SoVITS/requirements.txt",
+    "uv pip install torchcodec",   # torchaudio>=2.9 needs it to load audio
+    "python download_models.py",
+]
