@@ -1,23 +1,29 @@
 import { html, useState, useEffect } from "../h.js";
 import { api } from "../api.js";
-import { toast, studioPreset, fmtMB, jobs } from "../store.js";
+import { engines, jobs, toast, confirmDialog, dialog, studioPreset, fmtDur, go } from "../store.js";
+import * as player from "../player.js";
+import { IcDownload, IcLoad, IcTrash, IcPlay, IcPause } from "../icons.js";
 
 export function History() {
   const [rows, setRows] = useState(null);
+  const [filter, setFilter] = useState("all");
   const load = () => api.get("/api/history?limit=100").then(setRows)
-    .catch(err => toast(err.message, true));
+    .catch(err => toast(err.message));
   useEffect(() => { load(); }, []);
-  // Refresh when a job completes while this page is open.
   useEffect(() => {
-    const done = Object.values(jobs.value).some(j => j.status === "done");
-    if (done && rows !== null) load();
+    const done = Object.values(jobs.value).filter(j => j.status === "done").length;
+    if (rows !== null && done) load();
   }, [Object.values(jobs.value).filter(j => j.status === "done").length]);
 
-  const del = async (r) => {
-    if (!confirm("删除这条生成记录及音频文件?")) return;
-    try { await api.del(`/api/history/${r.id}`); load(); }
-    catch (err) { toast(err.message, true); }
-  };
+  const del = (r) => confirmDialog(
+    "Delete this generation?",
+    "The audio file is removed permanently.",
+    "Delete",
+    async () => {
+      try { await api.del(`/api/history/${r.id}`); load(); }
+      catch (err) { toast(err.message); }
+      dialog.value = null;
+    });
 
   const reuse = async (r) => {
     const full = await api.get(`/api/history/${r.id}`);
@@ -26,38 +32,75 @@ export function History() {
       params: JSON.parse(full.params || "{}"),
       voice_id: full.voice_id || null,
     };
-    location.hash = "#studio";
+    go("studio");
   };
 
-  if (rows === null) return html`<div class="page-head"><h2>历史</h2></div>`;
+  if (rows === null) return html`<div class="page-head"><div class="lead"><h2>History</h2></div></div>`;
+  const engineIds = [...new Set(rows.map(r => r.engine))];
+  const shown = filter === "all" ? rows : rows.filter(r => r.engine === filter);
+  const titleOf = id => engines.value.find(e => e.id === id)?.title || id;
+
   return html`<div>
     <div class="page-head">
-      <h2>历史</h2>
-      <span class="sub">${rows.length} 条生成记录</span>
+      <div class="lead">
+        <h2>History</h2>
+        <p class="text-muted">Every generation, kept. Re-listen, re-download, or load it back into Studio.</p>
+      </div>
+      <select class="input" style="height:40px; width:auto; min-width:160px"
+              value=${filter} onChange=${ev => setFilter(ev.target.value)}>
+        <option value="all">All engines</option>
+        ${engineIds.map(id => html`<option value=${id}>${titleOf(id)}</option>`)}
+      </select>
     </div>
-    ${rows.length ? html`<div class="card tbl-wrap"><table class="tbl">
-      <thead><tr>
-        <th>时间</th><th>引擎</th><th>文本</th><th>时长</th><th>RTF</th>
-        <th>试听</th><th></th>
-      </tr></thead>
-      <tbody>${rows.map(r => html`<tr key=${r.id}>
-        <td class="mono">${(r.created_at || "").replace("T", " ").slice(5, 16)}</td>
-        <td><span class="badge">${r.engine}</span>
-            ${r.voice_mode === "clone" ? html` <span class="badge">克隆</span>` : ""}</td>
-        <td class="txt-cell" title=${r.text_preview}>${r.text_preview}</td>
-        <td class="mono">${r.duration}s</td>
-        <td class="mono">${r.rtf ?? "—"}</td>
-        <td><audio class="inline" controls preload="none"
-                   src=${`/api/history/${r.id}/audio`}></audio></td>
-        <td style="text-align:right;white-space:nowrap">
-          <a class="btn sm ghost" href=${`/api/history/${r.id}/audio?download=true`}
-             download=${`${r.engine}-${r.id}.${r.format}`}>下载</a>
-          <button class="btn sm ghost" onClick=${() => reuse(r)}>载入生成页</button>
-          <button class="btn sm ghost danger" onClick=${() => del(r)}>删除</button>
-        </td>
-      </tr>`)}</tbody>
-    </table></div>` : html`<div class="card empty">
-      <span class="big mono">≡</span>还没有生成记录——去「生成」页试试。
-    </div>`}
+
+    <div style="display:flex; flex-direction:column; gap:10px">
+      ${shown.map(r => {
+        const key = "hist:" + r.id;
+        const isPlaying = player.playing.value === key;
+        const frac = isPlaying && player.dur.value ? player.pos.value / player.dur.value : 0;
+        const t = (r.created_at || "").replace("T", " ").slice(5, 16);
+        return html`<div class="card elev-sm" style="padding:13px 18px; gap:8px" key=${r.id}>
+          <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap">
+            <button class="play-btn line" title="Play / pause"
+                    onClick=${() => player.toggle(key, `/api/history/${r.id}/audio`)}>
+              ${isPlaying ? html`<${IcPause} size=${15} />` : html`<${IcPlay} size=${15} />`}
+            </button>
+            <div style="flex:1; min-width:180px">
+              <div style="font-size:13.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:52ch">
+                "${r.text_preview}"</div>
+              <div style="display:flex; gap:8px; align-items:center; font-size:11.5px; color:var(--color-neutral-600); margin-top:3px; flex-wrap:wrap">
+                <span>${t}</span><span>·</span>
+                <span style="color:var(--color-accent-700); font-weight:600">${titleOf(r.engine)}</span><span>·</span>
+                <span style="font-variant-numeric:tabular-nums; white-space:nowrap">${fmtDur(r.duration)} · RTF ${r.rtf ?? "—"}</span>
+                ${r.voice_mode === "clone" && html`<span class="tag tag-accent" style="font-size:10px">clone</span>`}
+              </div>
+            </div>
+            <div style="display:flex; gap:7px">
+              <a class="btn btn-secondary btn-icon" title="Download"
+                 href="/api/history/${r.id}/audio?download=true"
+                 download="${r.engine}-${r.id}.${r.format}">
+                <${IcDownload} size=${14} />
+              </a>
+              <button class="btn btn-secondary btn-icon" title="Load into Studio" onClick=${() => reuse(r)}>
+                <${IcLoad} size=${14} />
+              </button>
+              <button class="btn btn-secondary btn-icon" title="Delete" onClick=${() => del(r)}>
+                <${IcTrash} size=${14} />
+              </button>
+            </div>
+          </div>
+          ${isPlaying && html`
+            <div class="seek-track" style="height:6px" onClick=${ev => {
+              const rect = ev.currentTarget.getBoundingClientRect();
+              player.seekTo((ev.clientX - rect.left) / rect.width);
+            }}>
+              <div class="seek-fill" style="transform:scaleX(${frac})"></div>
+            </div>`}
+        </div>`;
+      })}
+    </div>
+
+    ${!shown.length && html`
+      <div class="dashed-empty">Nothing here for this filter yet.</div>`}
   </div>`;
 }

@@ -35,6 +35,10 @@ CREATE TABLE IF NOT EXISTS voices (
 );
 """
 
+MIGRATIONS = [
+    "ALTER TABLE voices ADD COLUMN warnings TEXT",
+]
+
 
 class DB:
     def __init__(self, path: Path):
@@ -43,6 +47,11 @@ class DB:
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA journal_mode=WAL")
         self._conn.executescript(SCHEMA)
+        for m in MIGRATIONS:
+            try:
+                self._conn.execute(m)
+            except sqlite3.OperationalError:
+                pass  # column already exists
 
     def execute(self, sql: str, args: tuple = ()) -> None:
         with self._lock, self._conn:

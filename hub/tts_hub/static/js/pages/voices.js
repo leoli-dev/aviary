@@ -1,46 +1,84 @@
-import { html, useState, useEffect } from "../h.js";
+import { html, useEffect } from "../h.js";
 import { api } from "../api.js";
-import { voices, refreshVoices, toast } from "../store.js";
-import { VoiceUpload } from "../components/VoiceUpload.js";
+import { voices, refreshVoices, toast, dialog, confirmDialog, go, studioPreset } from "../store.js";
+import * as player from "../player.js";
+import { IcUpload, IcTrash, IcWarn, IcPlay, IcPause } from "../icons.js";
 
 export function Voices() {
-  const [showUpload, setShowUpload] = useState(false);
   useEffect(() => { refreshVoices(); }, []);
+  const list = voices.value;
 
-  const del = async (v) => {
-    if (!confirm(`删除参考音「${v.name}」?`)) return;
-    try { await api.del(`/api/voices/${v.id}`); await refreshVoices(); }
-    catch (err) { toast(err.message, true); }
+  const del = (v) => confirmDialog(
+    `Delete "${v.name}"?`,
+    "The reference audio file is removed. Engines that cloned from it keep their finished generations.",
+    "Delete",
+    async () => {
+      try { await api.del(`/api/voices/${v.id}`); await refreshVoices(); }
+      catch (err) { toast(err.message); }
+      dialog.value = null;
+      toast(`Deleted ${v.name}`);
+    });
+
+  const useIt = (v) => {
+    studioPreset.value = { engine: null, voice_id: v.id };
+    go("studio");
   };
 
-  const list = voices.value;
   return html`<div>
     <div class="page-head">
-      <h2>参考音</h2>
-      <span class="sub">克隆用的语音库 — 上传一次,处处复用</span>
-      <span style="flex:1"></span>
-      <button class="btn primary" onClick=${() => setShowUpload(true)}>上传参考音</button>
+      <div class="lead">
+        <h2>Reference voices</h2>
+        <p class="text-muted">Upload once, clone with any engine that supports it. 3–30 s of clean speech works best.</p>
+      </div>
+      <button class="btn btn-primary" style="min-height:44px"
+              onClick=${() => { dialog.value = { type: "upload" }; }}>
+        <${IcUpload} size=${15} /> Upload voice
+      </button>
     </div>
-    ${list.length ? html`<div class="card tbl-wrap"><table class="tbl">
-      <thead><tr>
-        <th>名称</th><th>时长</th><th>采样率</th><th>转录</th><th>试听</th><th></th>
-      </tr></thead>
-      <tbody>${list.map(v => html`<tr key=${v.id}>
-        <td>${v.name}</td>
-        <td class="mono">${v.duration}s</td>
-        <td class="mono">${v.sample_rate} Hz</td>
-        <td class="txt-cell muted" title=${v.transcript || ""}>${v.transcript || "—"}</td>
-        <td><audio class="inline" controls preload="none"
-                   src=${`/api/voices/${v.id}/audio`}></audio></td>
-        <td style="text-align:right">
-          <a class="btn sm ghost" href="#studio">去克隆</a>
-          <button class="btn sm ghost danger" onClick=${() => del(v)}>删除</button>
-        </td>
-      </tr>`)}</tbody>
-    </table></div>` : html`<div class="card empty">
-      <span class="big mono">♪</span>
-      还没有参考音。上传一段 3–30 秒的干净人声,即可在支持克隆的引擎里复刻这个音色。
-    </div>`}
-    ${showUpload && html`<${VoiceUpload} onClose=${() => setShowUpload(false)} />`}
+
+    <div style="display:flex; flex-direction:column; gap:12px">
+      ${list.map(v => {
+        const key = "voice:" + v.id;
+        const isPlaying = player.playing.value === key;
+        const warns = v.warnings ? JSON.parse(v.warnings) : [];
+        return html`<div class="card elev-sm" style="padding:15px 18px; gap:10px" key=${v.id}>
+          <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap">
+            <button class="play-btn alt" title="Play / pause"
+                    onClick=${() => player.toggle(key, `/api/voices/${v.id}/audio`)}>
+              ${isPlaying ? html`<${IcPause} size=${15} />` : html`<${IcPlay} size=${15} />`}
+            </button>
+            <div style="flex:1; min-width:150px">
+              <div style="font-family:var(--font-heading); font-size:16px">${v.name}</div>
+              <div style="font-size:12px; color:var(--color-neutral-600); font-variant-numeric:tabular-nums">
+                ${v.duration}s · ${(v.sample_rate / 1000).toFixed(1)} kHz
+              </div>
+            </div>
+            ${v.transcript
+              ? html`<span class="tag tag-accent-2">transcript ✓</span>`
+              : html`<span class="tag tag-neutral">no transcript</span>`}
+            <button class="btn btn-secondary" style="min-height:40px; font-size:12.5px"
+                    onClick=${() => useIt(v)}>Clone with it</button>
+            <button class="btn btn-secondary btn-icon" title="Delete" onClick=${() => del(v)}>
+              <${IcTrash} size=${15} />
+            </button>
+          </div>
+          ${warns.map(w => html`
+            <div class="notice notice-warn" style="font-size:12.5px; padding:9px 14px">
+              <${IcWarn} size=${14} /> ${w}
+            </div>`)}
+        </div>`;
+      })}
+    </div>
+
+    ${!list.length && html`
+      <div class="dashed-empty">
+        No reference voices yet. Upload 3–30 seconds of clean single-speaker audio
+        and clone that voice with any supporting engine.
+      </div>`}
+
+    <div class="foot-note">
+      A matching transcript noticeably improves clone similarity — and some engines
+      (Qwen3-TTS, F5-TTS) require it. On iPhone: record in Voice Memos, then upload the file here.
+    </div>
   </div>`;
 }

@@ -159,13 +159,41 @@ def build_router(app_state) -> APIRouter:
         except RuntimeError as exc:
             out.unlink(missing_ok=True)
             return PlainTextResponse(f"cannot decode audio: {exc}", status_code=422)
+        import json as _json
         db.execute(
             "INSERT INTO voices (id, created_at, name, transcript, language,"
-            " duration, sample_rate, path, size) VALUES (?,?,?,?,?,?,?,?,?)",
+            " duration, sample_rate, path, size, warnings)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?)",
             (vid, datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
              name.strip() or vid, (transcript or "").strip() or None,
              (language or "").strip() or None,
-             meta["duration"], meta["sample_rate"], str(out), meta["size"]))
+             meta["duration"], meta["sample_rate"], str(out), meta["size"],
+             _json.dumps(meta["warnings"], ensure_ascii=False) if meta["warnings"] else None))
+        events.publish("voices_changed", {"id": vid})
+        return {"voice_id": vid, **meta}
+
+    @r.post("/history/{item_id}/save_voice", status_code=201)
+    async def history_save_voice(item_id: str, request: Request):
+        """Turn a finished generation into a reference voice."""
+        row = db.one("SELECT * FROM history WHERE id=?", (item_id,))
+        if not row or not Path(row["path"]).exists():
+            return PlainTextResponse("not found", status_code=404)
+        body = await request.json()
+        import json as _json
+        vid = uuid.uuid4().hex[:12]
+        out = jobs.voices_dir / f"{vid}.wav"
+        from .audio import normalize_upload
+        meta = normalize_upload(Path(row["path"]).read_bytes(), out)
+        name = (body.get("name") or "").strip() or f"{row['engine']} 生成 {item_id[:6]}"
+        transcript = (body.get("transcript") or row["text"] or "").strip() or None
+        db.execute(
+            "INSERT INTO voices (id, created_at, name, transcript, language,"
+            " duration, sample_rate, path, size, warnings)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (vid, datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
+             name, transcript, None,
+             meta["duration"], meta["sample_rate"], str(out), meta["size"],
+             _json.dumps(meta["warnings"], ensure_ascii=False) if meta["warnings"] else None))
         events.publish("voices_changed", {"id": vid})
         return {"voice_id": vid, **meta}
 

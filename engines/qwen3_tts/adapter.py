@@ -32,6 +32,7 @@ class Qwen3TTSEngine:
         "formats": ["wav", "mp3"],
         "sample_rate": 24000,
         "max_chunk_chars": 500,
+        "requires_ref_text": True,   # ICL cloning needs the transcript
     }
 
     def __init__(self):

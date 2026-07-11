@@ -1,96 +1,97 @@
 import { html, useState, useEffect } from "../h.js";
 import { api } from "../api.js";
-import { engines, toast, theme, setTheme } from "../store.js";
+import { engines, toast, theme, setTheme, dialog, openConfigFor, go, STATUS } from "../store.js";
 
 export function Settings() {
   const [cfg, setCfg] = useState(null);
-  const [busy, setBusy] = useState(false);
   useEffect(() => { api.get("/api/config").then(setCfg); }, []);
 
-  const save = async () => {
-    setBusy(true);
+  const saveGlobal = async () => {
     try {
-      const res = await api.put("/api/config", cfg);
-      toast("已保存到 config.toml" + (res.note ? "(端口改动需重启 hub)" : ""));
-    } catch (err) { toast(err.message, true); }
-    finally { setBusy(false); }
+      await api.put("/api/config", { hub: cfg.hub });
+      toast("Saved — bind address and port apply on the next hub restart");
+    } catch (err) { toast(err.message); }
   };
 
-  const rescan = async () => {
-    try {
-      const res = await api.post("/api/engines/rescan");
-      toast(`重新扫描完成:${res.engines.length} 个引擎`);
-    } catch (err) { toast(err.message, true); }
-  };
+  const rescan = () => api.post("/api/engines/rescan")
+    .then(r => toast(`Rescanned — ${r.engines.length} engines`))
+    .catch(err => toast(err.message));
 
-  const setEngineOver = (id, key, val) => {
-    const eng = { ...(cfg.engines || {}) };
-    eng[id] = { ...(eng[id] || {}) };
-    if (val === "" || val == null) delete eng[id][key];
-    else eng[id][key] = val;
-    if (!Object.keys(eng[id]).length) delete eng[id];
-    setCfg({ ...cfg, engines: eng });
-  };
+  const openEngineCfg = (id) => { openConfigFor.value = id; go("engines"); };
 
-  if (!cfg) return html`<div class="page-head"><h2>设置</h2></div>`;
   return html`<div>
     <div class="page-head">
-      <h2>设置</h2>
-      <span style="flex:1"></span>
-      <button class="btn" onClick=${rescan}>重新扫描引擎</button>
-    </div>
-
-    <div class="card panel" style="margin-bottom:14px">
-      <h4>外观</h4>
-      <div class="seg" role="group">
-        ${["auto", "light", "dark"].map(m => html`
-          <button class=${theme.value === m ? "on" : ""} onClick=${() => setTheme(m)}>
-            ${{ auto: "跟随系统", light: "浅色", dark: "深色" }[m]}
-          </button>`)}
+      <div class="lead">
+        <h2>Settings</h2>
+        <p class="text-muted">Changes are written straight to the hub's config file.</p>
       </div>
     </div>
 
-    <div class="card panel" style="margin-bottom:14px">
-      <h4>Hub</h4>
-      <div class="field">
-        <label>绑定地址 <span class="hint" style="display:inline">(0.0.0.0 = 局域网可访问;重启生效)</span></label>
-        <input type="text" class="mono" value=${cfg.hub.host}
-               onInput=${e => setCfg({ ...cfg, hub: { ...cfg.hub, host: e.target.value } })} />
+    <div style="display:flex; flex-direction:column; gap:18px; max-width:640px">
+      <div class="card elev-sm" style="padding:18px 20px; gap:12px">
+        <div class="kicker">Appearance</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap">
+          ${["system", "light", "dark"].map(m => html`
+            <button class="chip ${theme.value === m ? "on" : ""}" key=${m}
+                    onClick=${() => setTheme(m)}>
+              ${{ system: "Follow system", light: "Light", dark: "Dark" }[m]}
+            </button>`)}
+        </div>
       </div>
-      <div class="field">
-        <label>端口(重启生效)</label>
-        <input type="number" class="mono" value=${cfg.hub.port}
-               onInput=${e => setCfg({ ...cfg, hub: { ...cfg.hub, port: Number(e.target.value) } })} />
+
+      ${cfg && html`
+      <div class="card elev-sm" style="padding:18px 20px; gap:14px">
+        <div class="kicker">Server</div>
+        <div class="cfg-grid">
+          <div class="field"><label>Bind address</label>
+            <input class="input mono" value=${cfg.hub.host}
+                   onInput=${ev => setCfg({ ...cfg, hub: { ...cfg.hub, host: ev.target.value } })} />
+          </div>
+          <div class="field"><label>Port</label>
+            <input class="input mono" type="number" value=${cfg.hub.port}
+                   onInput=${ev => setCfg({ ...cfg, hub: { ...cfg.hub, port: Number(ev.target.value) } })} />
+          </div>
+          <div class="field"><label>Upload limit (MB)</label>
+            <input class="input mono" type="number" value=${cfg.hub.max_upload_mb}
+                   onInput=${ev => setCfg({ ...cfg, hub: { ...cfg.hub, max_upload_mb: Number(ev.target.value) } })} />
+          </div>
+        </div>
+        <div><button class="btn btn-primary" style="min-height:40px" onClick=${saveGlobal}>Save</button></div>
+      </div>`}
+
+      <div class="card elev-sm" style="padding:18px 20px; gap:12px">
+        <div class="kicker">Per-engine configuration</div>
+        <div style="display:flex; flex-direction:column">
+          ${engines.value.map(e => {
+            const st = STATUS[e.status] || STATUS.stopped;
+            return html`<div class="set-row" key=${e.id}>
+              <span class="dot" style="background:${e.enabled === false ? "var(--color-neutral-300)" : st.dot}"></span>
+              <span style="font-size:14px; font-weight:600; flex:1">${e.title}
+                ${e.enabled === false && html` <span class="tag tag-neutral">disabled</span>`}</span>
+              <span style="font-size:12px; color:var(--color-neutral-600); font-variant-numeric:tabular-nums">:${e.port}</span>
+              <button class="btn btn-ghost" style="min-height:40px; font-size:12.5px"
+                      onClick=${() => openEngineCfg(e.id)}>Configure</button>
+            </div>`;
+          })}
+        </div>
+        <div style="font-size:12px; color:var(--color-neutral-600)">
+          Port, autostart, idle unload and env overrides live on each engine's card.
+        </div>
       </div>
-      <div class="field">
-        <label>上传大小上限(MB)</label>
-        <input type="number" class="mono" value=${cfg.hub.max_upload_mb}
-               onInput=${e => setCfg({ ...cfg, hub: { ...cfg.hub, max_upload_mb: Number(e.target.value) } })} />
+
+      <div class="card elev-sm" style="padding:18px 20px; gap:12px">
+        <div class="kicker">Engine discovery</div>
+        <p style="margin:0; font-size:13.5px; line-height:1.6">
+          Engines are folders with an <span class="mono">engine.toml</span> under
+          <span class="mono">engines/</span>. Add a folder and rescan; delete a folder
+          and rescan to remove it. Disabling an engine hides it without touching files.
+        </p>
+        <div style="display:flex; gap:10px">
+          <button class="btn btn-secondary" style="min-height:40px" onClick=${rescan}>Rescan engines</button>
+          <button class="btn btn-ghost" style="min-height:40px"
+                  onClick=${() => { dialog.value = { type: "help" }; }}>How to add an engine</button>
+        </div>
       </div>
     </div>
-
-    <div class="card panel" style="margin-bottom:14px">
-      <h4>引擎覆盖(留空 = 用 engine.toml 默认)</h4>
-      <div class="tbl-wrap"><table class="tbl">
-        <thead><tr><th>引擎</th><th>端口</th><th>开机自启</th><th>空闲卸载(分钟,0=常驻)</th></tr></thead>
-        <tbody>${engines.value.map(e => {
-          const o = (cfg.engines || {})[e.id] || {};
-          return html`<tr key=${e.id}>
-            <td>${e.title} <span class="mono muted">:${e.port}</span></td>
-            <td><input type="number" class="mono" style="width:90px" value=${o.port ?? ""}
-                       placeholder=${e.port}
-                       onInput=${ev => setEngineOver(e.id, "port", ev.target.value === "" ? null : Number(ev.target.value))} /></td>
-            <td><input type="checkbox" checked=${o.autostart ?? e.autostart}
-                       onChange=${ev => setEngineOver(e.id, "autostart", ev.target.checked)} /></td>
-            <td><input type="number" class="mono" style="width:90px"
-                       value=${o.idle_unload_min ?? ""} placeholder=${e.idle_unload_min}
-                       onInput=${ev => setEngineOver(e.id, "idle_unload_min", ev.target.value === "" ? null : Number(ev.target.value))} /></td>
-          </tr>`;
-        })}</tbody>
-      </table></div>
-      <div class="hint" style="margin-top:8px">端口覆盖对运行中的引擎在下次启动时生效。</div>
-    </div>
-
-    <button class="btn primary" disabled=${busy} onClick=${save}>保存设置</button>
   </div>`;
 }

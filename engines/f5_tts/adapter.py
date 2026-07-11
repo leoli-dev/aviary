@@ -37,6 +37,7 @@ class F5Engine:
         "formats": ["wav", "mp3"],
         "sample_rate": 24000,
         "max_chunk_chars": 250,   # long-text stability is F5's weak spot
+        "requires_ref_text": True,   # flow matching conditions on the transcript
     }
 
     def __init__(self):

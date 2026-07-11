@@ -52,7 +52,7 @@ class EngineProc:
         self.log_file = cfg.data_path / "logs" / f"{manifest.id}.log"
 
     # ---- public snapshot -------------------------------------------------
-    def snapshot(self, with_caps: bool = False) -> dict:
+    def snapshot(self, with_caps: bool = True) -> dict:
         d = {
             "id": self.m.id, "name": self.m.name, "title": self.m.title,
             "port": self.m.port, "backend": self.m.backend,
@@ -64,6 +64,7 @@ class EngineProc:
             "last_rtf": self.last_rtf,
             "autostart": self.m.autostart,
             "idle_unload_min": self.m.idle_unload_min,
+            "enabled": self.m.enabled,
             "has_caps": self.capabilities is not None,
         }
         if with_caps:
@@ -109,6 +110,9 @@ class EngineProc:
 
     async def start(self):
         async with self._lock:
+            if not self.m.enabled:
+                self._set_status("error", "engine is disabled — enable it first")
+                return
             if self.status in ("installing", "starting", "ready", "stopping"):
                 return
             self.log_ring.clear()
@@ -259,6 +263,10 @@ class Supervisor:
                 else:  # running: only refresh settings that apply live
                     cur.m.autostart = m.autostart
                     cur.m.idle_unload_min = m.idle_unload_min
+                    cur.m.enabled = m.enabled
+                    if not m.enabled:
+                        asyncio.create_task(cur.stop())
+                self.events.publish("engine", cur.snapshot())
             else:
                 self.engines[mid] = EngineProc(m, self.cfg, self.events)
                 self.events.publish("engine", self.engines[mid].snapshot())
@@ -306,5 +314,5 @@ class Supervisor:
                     e._log_line(f"[hub] idle for {idle_min} min; unloading")
                     asyncio.create_task(e.stop())
 
-    def snapshots(self, with_caps: bool = False) -> list[dict]:
+    def snapshots(self, with_caps: bool = True) -> list[dict]:
         return [e.snapshot(with_caps) for e in self.engines.values()]

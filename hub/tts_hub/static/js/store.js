@@ -5,41 +5,49 @@ import { api } from "./api.js";
 export const engines = signal([]);          // snapshots incl. capabilities
 export const jobs = signal({});             // job_id -> snapshot
 export const voices = signal([]);
-export const route = signal(location.hash.slice(1).split("?")[0] || "dashboard");
-export const theme = signal(localStorage.getItem("tts-hub-theme") || "auto");
+export const route = signal(location.hash.slice(1).split("?")[0] || "engines");
+export const theme = signal(localStorage.getItem("aviary-theme") || "system");
 export const sseState = signal("connecting");
 export const toasts = signal([]);
+export const dialog = signal(null);         // {type:'confirm'|'upload'|'help'|'saveVoice', ...}
 
-// Studio hand-off (History "载入 Studio" / Dashboard shortcuts).
+// Cross-page hand-offs.
 export const studioPreset = signal(null);   // {engine, text, params, voice_id}
+export const openConfigFor = signal(null);  // engine id whose config panel to open
 
 window.addEventListener("hashchange", () => {
-  route.value = location.hash.slice(1).split("?")[0] || "dashboard";
+  route.value = location.hash.slice(1).split("?")[0] || "engines";
 });
+
+export function go(page) {
+  location.hash = "#" + page;
+}
 
 export function setTheme(mode) {
   theme.value = mode;
-  if (mode === "auto") {
+  if (mode === "system") {
     delete document.documentElement.dataset.theme;
-    localStorage.removeItem("tts-hub-theme");
+    localStorage.removeItem("aviary-theme");
   } else {
     document.documentElement.dataset.theme = mode;
-    localStorage.setItem("tts-hub-theme", mode);
+    localStorage.setItem("aviary-theme", mode);
   }
 }
 
 let toastSeq = 0;
-export function toast(msg, isErr = false) {
+export function toast(msg) {
   const id = ++toastSeq;
-  toasts.value = [...toasts.value, { id, msg, isErr }];
-  setTimeout(() => { toasts.value = toasts.value.filter(t => t.id !== id); },
-             isErr ? 6000 : 3200);
+  toasts.value = [...toasts.value, { id, msg }];
+  setTimeout(() => { toasts.value = toasts.value.filter(t => t.id !== id); }, 3400);
+}
+
+export function confirmDialog(title, body, cta, fn) {
+  dialog.value = { type: "confirm", title, body, cta, fn };
 }
 
 export function upsertEngine(snap) {
   const list = engines.value.slice();
   const i = list.findIndex(e => e.id === snap.id);
-  // Partial snapshots (no capabilities key) keep previously known caps.
   if (i >= 0) list[i] = { ...list[i], ...snap };
   else list.push(snap);
   engines.value = list;
@@ -70,22 +78,35 @@ export function connectSSE() {
   });
   es.addEventListener("voices_changed", refreshVoices);
   es.onerror = () => { sseState.value = "reconnecting"; };
-  // Native EventSource auto-reconnects; snapshot on reconnect self-heals state.
   return es;
 }
 
-export const fmtMB = (bytes) =>
-  !bytes ? "—" : bytes > 1024 * 1024 * 1024
-    ? (bytes / (1024 * 1024 * 1024)).toFixed(1) + " GB"
-    : Math.round(bytes / (1024 * 1024)) + " MB";
+// ---- formatting helpers ----
+export const fmtGB = (bytes) =>
+  !bytes ? "—" : (bytes / (1024 * 1024 * 1024)).toFixed(1) + " GB";
+
+export const fmtUp = (sec) => {
+  if (sec == null || sec <= 0) return "—";
+  const min = Math.floor(sec / 60);
+  if (min < 1) return "<1 m";
+  if (min < 60) return min + " m";
+  return Math.floor(min / 60) + " h " + (min % 60) + " m";
+};
 
 export const fmtDur = (s) => {
   if (s == null) return "—";
-  if (s < 60) return s.toFixed(1) + "s";
-  return Math.floor(s / 60) + "m" + String(Math.round(s % 60)).padStart(2, "0") + "s";
+  return Math.floor(s / 60) + ":" + String(Math.round(s % 60)).padStart(2, "0");
 };
 
-export const STATUS_LABEL = {
-  stopped: "已停止", installing: "安装依赖中…", starting: "启动/加载模型中…",
-  ready: "就绪", stopping: "停止中…", error: "错误",
+export const STATUS = {
+  stopped: { label: "Stopped", dot: "var(--color-neutral-400)", pulse: false },
+  installing: { label: "Installing dependencies", dot: "var(--color-accent-500)", pulse: true },
+  starting: { label: "Starting — loading model", dot: "var(--color-accent-500)", pulse: true },
+  ready: { label: "Ready", dot: "var(--color-accent-2-500)", pulse: false },
+  stopping: { label: "Stopping", dot: "var(--color-accent-500)", pulse: true },
+  error: { label: "Error", dot: "var(--color-accent-800)", pulse: false },
 };
+
+export const activeJobList = () =>
+  Object.values(jobs.value).filter(j =>
+    ["queued", "starting_engine", "running"].includes(j.status));

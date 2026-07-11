@@ -89,6 +89,7 @@ class EngineManifest:
     module: str
     autostart: bool = False
     idle_unload_min: int = 0
+    enabled: bool = True
     env: dict = dataclasses.field(default_factory=dict)
     dir: Path = None  # type: ignore[assignment]
     install_brew: list = dataclasses.field(default_factory=list)
@@ -118,6 +119,7 @@ def scan_manifests(cfg: HubConfig) -> dict[str, EngineManifest]:
             autostart=bool(over.get("autostart", eng.get("autostart", False))),
             idle_unload_min=int(over.get("idle_unload_min",
                                          eng.get("idle_unload_min", 0))),
+            enabled=bool(over.get("enabled", eng.get("enabled", True))),
             env={**eng.get("env", {}), **over.get("env", {})},
             dir=d,
             install_brew=raw.get("install", {}).get("brew", []),
