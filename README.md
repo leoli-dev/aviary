@@ -28,9 +28,26 @@ Notes: the mlx-audio IndexTTS 1.5 port skips words mid-sentence (verified by
 transcription) — that's why IndexTTS2 uses a dedicated runtime. CosyVoice and
 ChatTTS were evaluated and dropped; they stay on the Windows box.
 
-Adding a new engine = dropping an `engines/<name>/` directory with an
-`engine.toml` manifest and a small adapter class; the hub discovers it at
-startup (or via the Settings page's rescan button) with zero UI changes.
+### Adding an engine
+
+Create `engines/<name>/` with three files (copy `engines/fake/` as a
+template):
+
+- `engine.toml` — name/title, port, python version, `module = "adapter:Class"`,
+  optional `[install]` brew/post steps;
+- `pyproject.toml` — the engine's own deps + `tts-hub-sdk` path dependency;
+- `adapter.py` — a class with `capabilities`, `load()`, and
+  `synthesize(text, params, ref_audio, ref_text) -> (waveform, sample_rate)`.
+
+Then click 设置 → 重新扫描引擎 (or restart the hub). First start creates
+the venv, runs `install.post`, and downloads weights. The WebUI needs zero
+changes — forms render from the engine's `capabilities`.
+
+### Removing an engine
+
+Stop it, delete (or move away) its `engines/<name>/` directory, rescan.
+Per-engine overrides (port, autostart, idle unload) live under `[engines]`
+in `config.toml`, editable from the Settings page.
 
 ## Run
 
