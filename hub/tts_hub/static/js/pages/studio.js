@@ -45,10 +45,14 @@ export function Studio() {
   const canClone = caps?.voice_modes?.includes("reference_audio");
   const hasPresets = caps?.voice_modes?.includes("preset_list") && caps?.voices?.length;
   const hasDescription = caps?.voice_modes?.includes("description");
+  const cloneOnly = canClone && !hasPresets && !hasDescription;
 
-  // Reset param values when switching engines.
-  useEffect(() => { setValues(defaultsOf(caps?.params)); setVoiceMode("direct"); },
-            [engineId, !!caps]);
+  // Reset param values when switching engines; clone-only engines have no
+  // "direct" mode to offer.
+  useEffect(() => {
+    setValues(defaultsOf(caps?.params));
+    setVoiceMode(cloneOnly ? "clone" : "direct");
+  }, [engineId, !!caps]);
 
   const job = jobId ? jobs.value[jobId] : null;
   const generating = job && ["queued", "starting_engine", "running"].includes(job.status);
@@ -95,12 +99,13 @@ export function Studio() {
 
         ${engine && (canClone || hasPresets || hasDescription) && html`<div class="field">
           <label>音色</label>
-          ${canClone && html`<div class="seg" role="group" style="margin-bottom:8px">
+          ${canClone && !cloneOnly && html`<div class="seg" role="group" style="margin-bottom:8px">
             <button class=${voiceMode === "direct" ? "on" : ""}
                     onClick=${() => setVoiceMode("direct")}>直接生成</button>
             <button class=${voiceMode === "clone" ? "on" : ""}
                     onClick=${() => setVoiceMode("clone")}>参考音克隆</button>
           </div>`}
+          ${cloneOnly && html`<div class="hint" style="margin-bottom:6px">该引擎仅支持参考音克隆。</div>`}
           ${voiceMode === "clone" ? html`
             <select value=${voiceId} onChange=${e => setVoiceId(e.target.value)}>
               <option value="">选择参考音…</option>

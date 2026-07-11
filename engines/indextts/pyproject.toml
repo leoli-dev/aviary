@@ -1,0 +1,12 @@
+[project]
+name = "tts-engine-indextts"
+version = "0.1.0"
+description = "IndexTTS 1.5 worker (mlx-audio) — zero-shot cloning, strong Chinese expressiveness"
+requires-python = ">=3.12"
+dependencies = [
+    "mlx-audio>=0.4.5",
+    "tts-hub-sdk",
+]
+
+[tool.uv.sources]
+tts-hub-sdk = { path = "../../sdk", editable = true }

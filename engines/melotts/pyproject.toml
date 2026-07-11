@@ -1,0 +1,19 @@
+[project]
+name = "tts-engine-melotts"
+version = "0.1.0"
+description = "MeloTTS worker (PyTorch CPU, Py3.11 — legacy dependency pins)"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "melotts",
+    "numpy<2",
+    "setuptools<81",   # librosa 0.9 imports pkg_resources (removed in newer setuptools)
+    "tts-hub-sdk",
+]
+
+[tool.uv.sources]
+tts-hub-sdk = { path = "../../sdk", editable = true }
+melotts = { git = "https://github.com/myshell-ai/MeloTTS.git" }
+
+[tool.uv]
+# MeloTTS pins transformers==4.27.4 etc.; keep resolution permissive.
+prerelease = "allow"

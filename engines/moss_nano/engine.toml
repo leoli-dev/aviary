@@ -1,0 +1,9 @@
+[engine]
+name = "moss_nano"
+title = "MOSS-TTS-Nano"
+port = 5075
+backend = "mlx"
+python = "3.12"
+module = "adapter:MossNanoEngine"
+autostart = false
+idle_unload_min = 30

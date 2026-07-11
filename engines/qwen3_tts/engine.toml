@@ -1,0 +1,9 @@
+[engine]
+name = "qwen3_tts"
+title = "Qwen3-TTS"
+port = 5051
+backend = "mlx"
+python = "3.12"
+module = "adapter:Qwen3TTSEngine"
+autostart = false
+idle_unload_min = 30

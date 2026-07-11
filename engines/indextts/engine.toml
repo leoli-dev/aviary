@@ -1,0 +1,9 @@
+[engine]
+name = "indextts"
+title = "IndexTTS 1.5"
+port = 5052
+backend = "mlx"
+python = "3.12"
+module = "adapter:IndexTTSEngine"
+autostart = false
+idle_unload_min = 30

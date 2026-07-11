@@ -1,0 +1,13 @@
+[engine]
+name = "melotts"
+title = "MeloTTS"
+port = 5065
+backend = "pytorch-cpu"
+python = "3.11"
+module = "adapter:MeloEngine"
+autostart = false
+idle_unload_min = 30
+
+[install]
+brew = ["mecab"]
+post = ["python -m unidic download"]

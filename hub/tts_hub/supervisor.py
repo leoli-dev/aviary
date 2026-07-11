@@ -133,6 +133,20 @@ class EngineProc:
                 self._log_line(f"[uv] {ln}")
             if sync.returncode != 0:
                 raise RuntimeError(f"uv sync failed (exit {sync.returncode})")
+            # One-time post-install steps from the manifest (dictionary
+            # downloads etc.), run inside the fresh venv.
+            for cmd in m.install_post:
+                self._log_line(f"[hub] post-install: {cmd}")
+                post = await asyncio.create_subprocess_exec(
+                    "uv", "run", "--no-sync", "--", "sh", "-c", cmd,
+                    cwd=m.dir,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.STDOUT)
+                out, _ = await post.communicate()
+                for ln in out.decode("utf-8", "replace").splitlines()[-10:]:
+                    self._log_line(f"[post] {ln}")
+                if post.returncode != 0:
+                    raise RuntimeError(f"post-install failed: {cmd}")
 
         self._set_status("starting")
         env = {**os.environ, **{k: str(v) for k, v in m.env.items()},

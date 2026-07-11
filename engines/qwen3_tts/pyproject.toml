@@ -1,0 +1,12 @@
+[project]
+name = "tts-engine-qwen3-tts"
+version = "0.1.0"
+description = "Qwen3-TTS worker (mlx-audio, 1.7B Base 8-bit: default voice + 3s cloning)"
+requires-python = ">=3.12"
+dependencies = [
+    "mlx-audio>=0.4.5",
+    "tts-hub-sdk",
+]
+
+[tool.uv.sources]
+tts-hub-sdk = { path = "../../sdk", editable = true }

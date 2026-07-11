@@ -1,0 +1,12 @@
+[project]
+name = "tts-engine-moss-nano"
+version = "0.1.0"
+description = "MOSS-TTS-Nano worker (mlx-audio) with the legacy /api/generate dialect"
+requires-python = ">=3.12"
+dependencies = [
+    "mlx-audio>=0.4.5",
+    "tts-hub-sdk",
+]
+
+[tool.uv.sources]
+tts-hub-sdk = { path = "../../sdk", editable = true }
