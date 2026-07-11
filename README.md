@@ -1,4 +1,4 @@
-# tts-hub
+# macos-tts-hub
 
 Unified local TTS engine manager for Apple Silicon Macs (planning stage).
 
