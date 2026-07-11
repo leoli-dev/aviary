@@ -28,8 +28,21 @@ weak macOS story today), VibeVoice, Zonos2.
 
 Adding a new engine = dropping an `engines/<name>/` directory with an
 `engine.toml` manifest and a small adapter class; the hub discovers it at
-startup. WebUI provides start/stop, logs, a synthesis test bench with
-capability-driven forms, and A/B comparison across engines.
+startup.
 
-Status: research and architecture plan complete, implementation not started.
-Plan lives in the private devlog (`project-devlog/projects/tts-hub/`).
+## WebUI (project focus)
+
+Five pages — Dashboard (engine cards: status, memory, RTF, start/stop, live
+logs), Studio (capability-driven generation forms, waveform player, download),
+Voices (reference-voice library for cloning: upload, validate, preview,
+reuse by id), History, Settings. Long generations run as background jobs
+(`202 + job id`, SSE progress, cancellable). Responsive desktop + mobile,
+follows system dark/light with a manual override.
+
+Stack (no build step): FastAPI + sse-starlette; Preact 10 + htm + signals as
+vendored ESM; Pico.css v2 + custom properties; wavesurfer.js v7. Audio is
+always served via `FileResponse` (Safari needs Range/206).
+
+Status: research, architecture, and WebUI design complete — implementation
+starts at P0. Plans live in the private devlog
+(`project-devlog/projects/macos-tts-hub/`).
