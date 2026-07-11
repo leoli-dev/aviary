@@ -1,7 +1,10 @@
-"""IndexTTS 1.5 adapter (mlx-audio) — zero-shot cloning, clone-only.
+"""IndexTTS2 adapter — solar2ain/mlx-indextts runtime + community 8-bit
+MLX weights (vanch007). Clone-only, with IndexTTS2's emotion control.
 
-IndexTTS2 (community MLX weights) is a separate spike; 1.5 is the
-mlx-audio-official model. Reference transcript is not used by this model.
+The mlx-audio port of IndexTTS 1.5 was tried first and skips words
+mid-sentence (both mlx-community/IndexTTS and /IndexTTS-1.5); this
+dedicated runtime reproduces text faithfully. Weights are non-commercial
+(IndexTTS license).
 """
 from __future__ import annotations
 
@@ -10,7 +13,9 @@ import os
 
 log = logging.getLogger("engine.indextts")
 
-DEFAULT_MODEL = "mlx-community/IndexTTS-1.5"
+DEFAULT_MODEL = "vanch007/mlx-indextts2-standard-8bit"
+EMOTIONS = ["none", "happy", "angry", "sad", "afraid",
+            "disgusted", "melancholic", "surprised", "calm"]
 
 
 class IndexTTSEngine:
@@ -20,61 +25,56 @@ class IndexTTSEngine:
         "voices": [],
         "languages": ["zh", "en"],
         "params": [
-            {"name": "max_tokens", "type": "int", "min": 500, "max": 8000,
-             "default": 5000, "label": "最大 token 数"},
+            {"name": "emotion", "type": "enum", "choices": EMOTIONS,
+             "default": "none", "label": "情绪"},
+            {"name": "emo_alpha", "type": "float", "min": 0.0, "max": 1.0,
+             "default": 0.6, "step": 0.05, "label": "情绪强度"},
+            {"name": "temperature", "type": "float", "min": 0.1, "max": 1.5,
+             "default": 0.8, "step": 0.05, "label": "温度"},
+            {"name": "speed", "type": "float", "min": 0.5, "max": 2.0,
+             "default": 1.0, "step": 0.05, "label": "语速"},
             {"name": "seed", "type": "int", "default": None, "label": "Seed"},
         ],
         "formats": ["wav", "mp3"],
         "sample_rate": 24000,
-        "max_chunk_chars": 250,   # ~600-token chunk guidance from research
+        "max_chunk_chars": 0,   # the runtime segments long text itself
     }
 
     def __init__(self):
         self.model_id = os.environ.get("INDEXTTS_MODEL", DEFAULT_MODEL)
-        self._model = None
+        self._tts = None
         self._sr = 24000
 
-    def _prepare_local(self) -> str:
-        """mlx-community/IndexTTS-1.5's config.json predates mlx-audio's
-        required ``tokenizer_name`` field. Build a local shim dir: symlinks
-        to the snapshot plus a patched config.json."""
-        import json
-        from pathlib import Path
-        from huggingface_hub import snapshot_download
-        src = Path(snapshot_download(self.model_id))
-        local = Path(__file__).resolve().parent / "model"
-        local.mkdir(exist_ok=True)
-        for f in src.iterdir():
-            dst = local / f.name
-            if f.name != "config.json" and not dst.exists():
-                dst.symlink_to(f)
-        cfg = json.loads((src / "config.json").read_text())
-        cfg.setdefault("tokenizer_name", str(local))
-        (local / "config.json").write_text(json.dumps(cfg))
-        return str(local)
-
     def load(self) -> None:
-        from mlx_audio.tts.utils import load
+        from huggingface_hub import snapshot_download
+        from mlx_indextts.generate_v2 import IndexTTSv2
         log.info("loading %s ...", self.model_id)
-        self._model = load(self._prepare_local())
-        self._sr = int(getattr(self._model, "sample_rate", 24000))
+        path = snapshot_download(self.model_id)
+        self._tts = IndexTTSv2(path)
+        self._sr = int(getattr(self._tts, "sample_rate", 24000) or 24000)
         self.capabilities["sample_rate"] = self._sr
         log.info("model loaded (sample_rate=%d)", self._sr)
 
     def synthesize(self, text: str, params: dict,
                    ref_audio: str | None = None,
                    ref_text: str | None = None):
-        import mlx.core as mx
         import numpy as np
         if ref_audio is None:
-            raise ValueError("IndexTTS 需要参考音频(克隆模式);请选择参考音")
+            raise ValueError("IndexTTS2 需要参考音频(克隆模式);请选择参考音")
+        seed = None
         if params.get("seed") is not None:
             try:
-                mx.random.seed(int(params["seed"]))
+                seed = int(params["seed"])
             except (TypeError, ValueError):
                 pass
-        result = next(self._model.generate(
-            text, ref_audio=ref_audio,
-            max_tokens=int(params.get("max_tokens") or 5000)))
-        mx.eval(result.audio)
-        return np.asarray(result.audio, dtype=np.float32), self._sr
+        emotion = params.get("emotion")
+        audio = self._tts.generate(
+            text=text,
+            reference_audio=ref_audio,
+            temperature=float(params.get("temperature") or 0.8),
+            speed=float(params.get("speed") or 1.0),
+            emotion=None if emotion in (None, "", "none") else str(emotion),
+            emo_alpha=float(params.get("emo_alpha") or 0.6),
+            seed=seed,
+        )
+        return np.asarray(audio, dtype=np.float32).reshape(-1), self._sr

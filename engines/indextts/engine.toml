@@ -1,6 +1,6 @@
 [engine]
 name = "indextts"
-title = "IndexTTS 1.5"
+title = "IndexTTS2"
 port = 5052
 backend = "mlx"
 python = "3.12"

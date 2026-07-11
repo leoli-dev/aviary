@@ -1,12 +1,16 @@
 [project]
 name = "tts-engine-indextts"
 version = "0.1.0"
-description = "IndexTTS 1.5 worker (mlx-audio) — zero-shot cloning, strong Chinese expressiveness"
+description = "IndexTTS2 worker (solar2ain/mlx-indextts runtime + community 8-bit MLX weights)"
 requires-python = ">=3.12"
 dependencies = [
-    "mlx-audio>=0.4.5",
+    "mlx-indextts[v2]",
+    "huggingface-hub>=0.23",
+    "numba>=0.59",       # keep resolution off ancient llvmlite (no py3.12 wheels)
     "tts-hub-sdk",
+    "einops>=0.8.2",
 ]
 
 [tool.uv.sources]
 tts-hub-sdk = { path = "../../sdk", editable = true }
+mlx-indextts = { git = "https://github.com/solar2ain/mlx-indextts" }

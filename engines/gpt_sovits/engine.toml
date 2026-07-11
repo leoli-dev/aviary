@@ -15,4 +15,6 @@ post = [
     "uv pip install -r vendor/GPT-SoVITS/requirements.txt",
     "uv pip install torchcodec",   # torchaudio>=2.9 needs it to load audio
     "python download_models.py",
+    "python -m nltk.downloader averaged_perceptron_tagger averaged_perceptron_tagger_eng cmudict",
+    "mkdir -p vendor/GPT-SoVITS/GPT_SoVITS/pretrained_models/fast_langdetect",
 ]
