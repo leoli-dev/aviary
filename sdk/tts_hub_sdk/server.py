@@ -79,7 +79,26 @@ def build_app(engine, *, name: str | None = None,
         log.info("engine %s loaded", name)
         yield
 
-    app = FastAPI(title=f"tts-hub worker: {name}", lifespan=lifespan)
+    modes = ", ".join(caps.get("voice_modes", [])) or "none"
+    langs = ", ".join(caps.get("languages", [])) or "unspecified"
+    app = FastAPI(
+        title=f"Aviary worker — {name}",
+        version="0.1.0",
+        description=(
+            f"TTS worker for the **{name}** engine, speaking the Aviary "
+            f"unified contract.\n\n"
+            f"- **Voice modes**: {modes}\n"
+            f"- **Languages**: {langs}\n"
+            f"- **Native sample rate**: {caps.get('sample_rate', '?')} Hz\n"
+            f"- **Formats**: {', '.join(caps.get('formats', ['wav']))}\n\n"
+            "Successful synthesis responses are **raw audio bytes** "
+            "(`audio/wav` or `audio/mpeg`) with `X-Audio-Duration` (seconds) "
+            "and `X-Sample-Rate` headers; errors are plain text. "
+            "Generation parameters are engine-specific — read "
+            "`GET /capabilities` for the parameter schema this worker accepts."
+        ),
+        lifespan=lifespan,
+    )
     app.state.runner = runner
     app.state.engine_name = name
 
@@ -90,15 +109,41 @@ def build_app(engine, *, name: str | None = None,
                         headers={"X-Audio-Duration": f"{n / sr:.3f}",
                                  "X-Sample-Rate": str(sr)})
 
-    @app.get("/")
+    AUDIO_RESPONSE = {
+        200: {
+            "description": "Raw audio bytes. Headers: X-Audio-Duration "
+                           "(seconds, float), X-Sample-Rate (Hz).",
+            "content": {"audio/wav": {}, "audio/mpeg": {}},
+        },
+        400: {"description": "Bad request (e.g. empty text)", "content": {"text/plain": {}}},
+        500: {"description": "Generation failed", "content": {"text/plain": {}}},
+    }
+
+    @app.get("/", summary="Health check",
+             description="Any 2xx response means the model is loaded and the "
+                         "worker is ready to synthesize.")
     async def health() -> PlainTextResponse:
         return PlainTextResponse(f"{name} ok")
 
-    @app.get("/capabilities")
+    @app.get("/capabilities", summary="Engine capabilities",
+             description="Voice modes, preset voices, generation parameter "
+                         "schema (name/type/min/max/default), languages, "
+                         "output formats, native sample rate, and chunking "
+                         "hints. The Aviary WebUI renders its generation "
+                         "form from this document.",
+             responses={200: {"description": "This engine's capabilities",
+                              "content": {"application/json": {"example": caps}}}})
     async def capabilities() -> JSONResponse:
         return JSONResponse(caps)
 
-    @app.post("/v1/audio/speech")
+    @app.post("/v1/audio/speech", summary="Synthesize speech (OpenAI-style)",
+              responses=AUDIO_RESPONSE,
+              description="JSON body: `input` (required, the text), "
+                          "`response_format` (`wav` default | `mp3`), `voice` "
+                          "(preset id, when supported), `control` (voice "
+                          "description, when supported), `seed`, plus any "
+                          "engine parameter from `/capabilities` — values may "
+                          "be sent as strings, they are coerced leniently.")
     async def speech(request: Request):
         body = await request.json()
         text = body.get("input") or ""
@@ -117,7 +162,16 @@ def build_app(engine, *, name: str | None = None,
             return PlainTextResponse(f"generation failed: {exc}", status_code=500)
         return audio_response(wav, sr, fmt)
 
-    @app.post("/clone")
+    @app.post("/clone", summary="Synthesize with a cloned voice",
+              responses=AUDIO_RESPONSE,
+              description="Multipart form: `text` (required), "
+                          "`reference_audio` (required file — the voice to "
+                          "clone), `prompt_text` (its transcript; strongly "
+                          "recommended, required by some engines), "
+                          "`response_format`, plus engine parameters as "
+                          "string form fields. Reference uploads are cached "
+                          "by content hash, so resending the same voice for "
+                          "every chunk of a long text is cheap.")
     async def clone(
         request: Request,
         text: str = Form(...),

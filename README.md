@@ -1,157 +1,275 @@
-# macos-tts-hub
+# Aviary (macos-tts-hub)
 
-Unified local TTS engine manager for Apple Silicon Macs.
-[中文说明 →](README_CN.md)
+**Run every good open-source TTS engine on your Mac, behind one switchboard.**
 
-One hub process (FastAPI management plane + WebUI on `:5050`) supervises
-per-engine worker processes, each in its own isolated uv venv — because the
-engines' Python dependencies are mutually incompatible. Every worker speaks a
-common OpenAI-style HTTP contract (`POST /v1/audio/speech`, `POST /clone`,
-`GET /capabilities`) plus optional legacy dialects, on stable per-engine ports.
+Aviary is a self-hosted manager for local text-to-speech engines on Apple
+Silicon. One hub process (management plane + WebUI on `:5050`) supervises
+per-engine worker processes, each in its own isolated [uv](https://docs.astral.sh/uv/)
+venv — because the engines' Python dependencies are mutually incompatible.
+Every worker speaks the same OpenAI-style HTTP contract on a stable port, so
+any client that can call one engine can call them all.
 
-## Engines (all implemented and verified)
+[中文说明 →](README_CN.md) · License: [MIT](LICENSE) (code — model weights
+have their own licenses, see below)
 
-RTF measured on this machine (Apple Silicon, 128 GB); every engine's output
-was verified by a whisper transcription round-trip (transcript matches the
-input text).
+- **WebUI**: start/stop/monitor engines (live logs, memory, RTF), generate
+  and download speech, clone voices from reference audio, A/B-compare
+  engines side by side, browse history. Desktop + mobile (PWA), light/dark.
+- **Engines are plugins**: a folder with a manifest and a ~60-line adapter.
+  The UI renders itself from each engine's self-reported capabilities —
+  adding an engine changes zero UI code.
+- **Memory-aware**: engines start on demand (a generation request
+  auto-starts its engine) and unload after a configurable idle period.
 
-| Engine | Port | Backend | Voice paradigm | RTF |
-|---|---|---|---|---|
-| VoxCPM2 | 5077 | mlx-audio 8-bit | description (instruct) + cloning | ~0.44 |
-| MOSS-TTS-Nano | 5075 | mlx-audio | cloning (+ `/api/generate` legacy dialect) | ~1.5 |
-| MeloTTS | 5065 | PyTorch CPU (Py3.11) | fixed presets (ZH mix, EN accents) | ~0.48 |
-| Qwen3-TTS 1.7B Base | 5051 | mlx-audio 8-bit | default voice + 3s cloning (needs transcript) | ~0.24 warm |
-| IndexTTS2 | 5052 | solar2ain/mlx-indextts + 8-bit MLX weights | cloning + 8-emotion control | ~1.4 |
-| GPT-SoVITS v2ProPlus | 5053 | official api_v2.py subprocess (Py3.10, CPU) | cloning (fine-tune offline) | ~0.39 |
-| F5-TTS | 5054 | f5-tts-mlx | cloning (needs transcript) | ~0.54 |
-| fake | 5099 | none | test tones; exercises the whole pipeline | — |
+## Supported engines
 
-Notes: the mlx-audio IndexTTS 1.5 port skips words mid-sentence (verified by
-transcription) — that's why IndexTTS2 uses a dedicated runtime. CosyVoice and
-ChatTTS were evaluated and dropped; they stay on the Windows box.
+All verified end-to-end (whisper transcription round-trip). RTF = synthesis
+time ÷ audio duration, measured on an Apple Silicon Mac; lower is faster,
+< 1 is faster than real time.
 
-## Run
+| Engine | Official repo | Port | Runtime | Voice paradigm | RTF |
+|---|---|---|---|---|---|
+| **VoxCPM2** | [OpenBMB/VoxCPM](https://github.com/OpenBMB/VoxCPM) | 5077 | [mlx-audio](https://github.com/Blaizzy/mlx-audio), 8-bit | voice description + cloning | ~0.44 |
+| **MOSS-TTS-Nano** | [OpenMOSS/MOSS-TTS-Nano](https://github.com/OpenMOSS/MOSS-TTS-Nano) | 5075 | mlx-audio | cloning (+ legacy `/api/generate` dialect) | ~1.5 |
+| **MeloTTS** | [myshell-ai/MeloTTS](https://github.com/myshell-ai/MeloTTS) | 5065 | PyTorch CPU (Py3.11) | fixed presets (ZH mix-EN, EN accents) | ~0.48 |
+| **Qwen3-TTS** (1.7B Base) | [QwenLM/Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) | 5051 | mlx-audio, 8-bit | default voice + 3-second cloning¹ | ~0.24 warm |
+| **IndexTTS2** | [index-tts/index-tts](https://github.com/index-tts/index-tts) | 5052 | [mlx-indextts](https://github.com/solar2ain/mlx-indextts), 8-bit | cloning + 8-emotion control | ~1.4 |
+| **GPT-SoVITS** (v2ProPlus) | [RVC-Boss/GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) | 5053 | official `api_v2.py`, PyTorch CPU (Py3.10) | cloning (fine-tune offline) | ~0.39 |
+| **F5-TTS** | [SWivid/F5-TTS](https://github.com/SWivid/F5-TTS) | 5054 | [f5-tts-mlx](https://github.com/lucasnewman/f5-tts-mlx) | cloning¹ | ~0.54 |
+| fake | — (test tones, ships with Aviary) | 5099 | none | presets + cloning | — |
+
+¹ Cloning with Qwen3-TTS and F5-TTS requires the reference voice's
+transcript; the WebUI warns when it's missing.
+
+**Model weight licenses differ from this repo's MIT code license.** MeloTTS
+and GPT-SoVITS are MIT throughout; MOSS-TTS-Nano and Qwen3-TTS weights are
+Apache-2.0; **IndexTTS2 weights are non-commercial** (written permission
+needed for commercial use); **F5-TTS weights are CC-BY-NC**; VoxCPM2 — see
+its model card. Check the upstream license before commercial use.
+
+## Requirements
+
+- Apple Silicon Mac (tested with 128 GB unified memory; a few engines
+  resident at once take 5–20 GB — the idle auto-unload keeps that in check)
+- [uv](https://docs.astral.sh/uv/) (manages every Python version and venv;
+  you never touch pip)
+- `ffmpeg` on PATH (`brew install ffmpeg`) — mp3 encode + upload normalizing
+- Per-engine extras, installed once and only if you use that engine:
+  MeloTTS wants `brew install mecab`; GPT-SoVITS wants `brew install cmake`
+  (each engine's `engine.toml` lists its own `[install]` hints)
+
+## Setup
 
 ```bash
-cd hub && uv run tts-hub          # WebUI + API on http://localhost:5050
+git clone https://github.com/leoli-dev/macos-tts-hub.git
+cd macos-tts-hub
+cd hub && uv sync && cd ..     # the hub's own venv — the only manual install
 ```
 
-Workers install their own venv on first start (`uv sync` + the manifest's
-`install.post` steps) and download model weights on first load. Engines
-default to stopped; start them from the Dashboard, or just submit a
-generation — the hub lazy-starts the engine. Idle engines unload after
-`idle_unload_min` (default 30 min) to protect unified memory.
+That's the whole setup. Engine dependencies and model weights are **not**
+downloaded up front: the first time you start an engine, the hub creates its
+venv (`uv sync`), runs its one-time install steps, and the model downloads
+from Hugging Face on first load. Expect a few minutes per engine, once.
 
-## How configuration works (two layers)
+## Start / stop the WebUI
 
-**Layer 1 — engine defaults: `engines/<id>/engine.toml`.** Each engine
-ships its own manifest. This is where an engine's port, Python version,
-backend, adapter module, autostart, idle-unload timeout, and install steps
-are declared:
-
-```toml
-[engine]
-name = "melotts"
-title = "MeloTTS"
-port = 5065
-backend = "pytorch-cpu"
-python = "3.11"
-module = "adapter:MeloEngine"     # class inside the engine's adapter.py
-autostart = false
-idle_unload_min = 30              # minutes idle before auto-unload; 0 = resident
-
-[install]                          # one-time steps on first start
-brew = ["mecab"]                   # informational (checked by you, not auto-run)
-post = ["python -m unidic download"]   # run inside the fresh venv
+```bash
+./scripts/hub.sh start      # hub + WebUI on http://localhost:5050
+./scripts/hub.sh status     # hub pid + engine states
+./scripts/hub.sh logs       # tail the hub log
+./scripts/hub.sh stop
 ```
 
-Model choice is engine-specific and set via env vars read by the adapter
-(e.g. `VOXCPM_MODEL`, `QWEN3_TTS_MODEL`, `INDEXTTS_MODEL`, `F5_MODEL`,
-`MOSS_MODEL`, `MELO_LANG`) — see each engine's `adapter.py` header.
+Or run it in the foreground: `cd hub && uv run tts-hub` (Ctrl-C to stop).
+Stopping the hub stops all engine workers with it.
 
-**Layer 2 — your overrides: `config.toml` at the repo root.** Written by
-the Settings page (or edit by hand). It holds hub-level settings plus
-per-engine overrides on top of the manifest defaults — so it stays small
-until you actually override something:
+To keep it running across reboots, a launchd unit ships in
+[`deploy/com.aviary.hub.plist`](deploy/com.aviary.hub.plist) — install
+instructions are in the file's header comment.
 
-```toml
-[hub]
-host = "0.0.0.0"        # 0.0.0.0 = reachable from the LAN (iPhone)
-port = 5050
+The default `config.toml` binds `0.0.0.0`, so other devices on your LAN
+(e.g. your iPhone) can open `http://<mac-hostname>:5050` — the WebUI is
+responsive and installable as a PWA. Bind `127.0.0.1` instead if you want it
+local-only; there is no authentication.
 
-[engines.melotts]
-port = 5066             # override the manifest's port
-autostart = true
-idle_unload_min = 0     # keep resident
-env = { MELO_LANG = "ZH" }   # extra env for the worker (e.g. model variant)
+## Using it
+
+1. **Engines** page — start an engine (or don't: generating auto-starts it).
+   Each card shows status, memory, RTF, live logs, and its configuration.
+2. **Studio** — pick an engine; the voice options and parameter sliders come
+   from the engine itself. Type text, Generate, listen, download. Toggle
+   **A/B compare** to send the same text to several engines side by side.
+3. **Voices** — upload 3–30 s of clean speech (with its transcript!) once,
+   then clone that voice with any engine that supports cloning.
+4. **History** — every generation kept: re-listen, re-download, or load it
+   back into Studio.
+
+## API
+
+Everything the WebUI does is plain HTTP.
+
+**Hub API** (`:5050`) — engine lifecycle, generation jobs, voices, history,
+config. Interactive docs at [`http://localhost:5050/docs`](http://localhost:5050/docs).
+The essentials:
+
+```bash
+# submit a generation (202 + job id; auto-starts the engine if stopped)
+curl -X POST localhost:5050/api/generate -H 'content-type: application/json' \
+  -d '{"engine": "voxcpm", "text": "Hello from Aviary.", "response_format": "wav"}'
+
+# poll, then download
+curl localhost:5050/api/jobs/<job_id>
+curl -o out.wav "localhost:5050/api/jobs/<job_id>/audio?download=true"
 ```
 
-Precedence: `config.toml` override > `engine.toml` default. Overrides for a
-running engine apply on its next start.
+**Worker API** (one per engine, on the ports in the table) — every worker
+speaks the same unified contract:
+
+| Endpoint | What it does |
+|---|---|
+| `GET /` | health — 2xx means the model is loaded |
+| `GET /capabilities` | voice modes, parameter schema, languages, formats |
+| `POST /v1/audio/speech` | OpenAI-style synthesis: JSON in, raw audio bytes out (`X-Audio-Duration` / `X-Sample-Rate` headers) |
+| `POST /clone` | multipart cloning: `text` + `reference_audio` file + optional `prompt_text` transcript |
+
+```bash
+# direct worker call, no hub involved
+curl -X POST localhost:5077/v1/audio/speech -H 'content-type: application/json' \
+  -d '{"input": "Direct to the engine.", "response_format": "wav"}' -o direct.wav
+
+# cloning
+curl -X POST localhost:5077/clone \
+  -F text="Say this in the cloned voice." \
+  -F reference_audio=@voice.wav -F prompt_text="transcript of voice.wav" -o clone.wav
+```
+
+**OpenAPI documents**: every running worker serves Swagger UI at
+`http://localhost:<port>/docs` and its spec at `/openapi.json`. Static
+copies for all engines are committed under [`docs/api/`](docs/api/) —
+one `<engine>.openapi.json` each, including that engine's exact parameter
+schema as the `/capabilities` response example. Regenerate after changing
+an adapter:
+
+```bash
+cd engines/<id> && uv run --no-sync python -m tts_hub_sdk.export_openapi \
+  "$(grep '^module' engine.toml | cut -d'"' -f2)" > ../../docs/api/<id>.openapi.json
+```
+
+Engines with legacy clients also mount dialect routes — MOSS-TTS-Nano keeps
+the upstream multipart `POST /api/generate` (base64 JSON response), included
+in its OpenAPI doc.
 
 ## Adding an engine
 
-Create `engines/<name>/` with three files (copy `engines/fake/` as a
-template):
+An engine is a folder under `engines/` with three files. Copy
+[`engines/fake/`](engines/fake/) as a working template.
 
-1. `engine.toml` — the manifest shown above;
-2. `pyproject.toml` — the engine's own dependencies plus the shared SDK:
+**1. `engine.toml`** — the manifest:
 
-   ```toml
-   [project]
-   name = "tts-engine-myengine"
-   requires-python = ">=3.12"
-   dependencies = ["some-tts-lib", "tts-hub-sdk"]
+```toml
+[engine]
+name = "myengine"
+title = "My Engine"
+port = 5058
+backend = "mlx"                 # informational label
+python = "3.12"                 # uv provisions this
+module = "adapter:MyEngine"     # class in adapter.py
+autostart = false
+idle_unload_min = 30            # 0 = stay resident
 
-   [tool.uv.sources]
-   tts-hub-sdk = { path = "../../sdk", editable = true }
-   ```
+[install]                        # optional one-time steps on first start
+brew = ["cmake"]                 # hints (checked by you)
+post = ["python -m something_download"]   # run inside the fresh venv
+```
 
-3. `adapter.py` — one class with a `capabilities` dict, `load()`, and
-   `synthesize(text, params, ref_audio=None, ref_text=None)` returning
-   `(waveform, sample_rate)`. The `capabilities` dict declares voice modes,
-   parameter schema, languages, formats — the WebUI renders its form from
-   it, so no UI changes are ever needed.
+**2. `pyproject.toml`** — the engine's own dependencies plus the shared SDK:
 
-Then click 设置 → 重新扫描引擎 (or restart the hub). The first start
-creates the venv, runs `install.post`, and downloads weights.
+```toml
+[project]
+name = "tts-engine-myengine"
+requires-python = ">=3.12"
+dependencies = ["some-tts-lib", "tts-hub-sdk"]
 
-## Removing an engine
+[tool.uv.sources]
+tts-hub-sdk = { path = "../../sdk", editable = true }
+```
 
-Stop it, delete (or move away) its `engines/<name>/` directory, and rescan.
-Its overrides in `config.toml` (if any) can be deleted too.
+**3. `adapter.py`** — one class:
 
-## WebUI
+```python
+class MyEngine:
+    capabilities = {
+        "engine": "myengine",
+        "voice_modes": ["preset_list", "reference_audio"],  # what the UI offers
+        "voices": [{"id": "alto", "label": "Alto"}],
+        "languages": ["en"],
+        "params": [   # becomes sliders/selects in Studio, coerced by the SDK
+            {"name": "speed", "type": "float", "min": 0.5, "max": 2.0,
+             "default": 1.0, "step": 0.05, "label": "Speed"},
+        ],
+        "formats": ["wav", "mp3"],
+        "sample_rate": 24000,
+        "max_chunk_chars": 400,   # hub splits longer text; 0 = engine handles it
+    }
 
-Five pages — Dashboard (engine cards: status LED, memory, RTF, start/stop,
-live logs via SSE), Studio (capability-driven generation forms, waveform
-player, download, A/B multi-engine compare), Voices (reference-voice library
-for cloning: upload, validate, preview, reuse by id), History, Settings
-(config.toml editing + engine rescan). Long generations run as background
-jobs (`202 + job id`, SSE progress, cancellable, hub-side text chunking).
-Responsive desktop + mobile, follows system dark/light with a manual
-override.
+    def load(self) -> None:
+        ...  # blocking model load; runs once on the inference thread
 
-Stack (no build step): FastAPI + sse-starlette; Preact 10 + htm + signals as
-vendored ESM; Pico.css v2 (conditional) + custom properties; wavesurfer.js
-v7. Audio is always served via `FileResponse` (Safari needs Range/206); SSE
-never passes through gzip.
+    def synthesize(self, text, params, ref_audio=None, ref_text=None):
+        ...  # return (waveform_ndarray, sample_rate)
+```
 
-## Layout
+Then click **Settings → Rescan engines** (or restart the hub). The first
+Start builds the venv, runs `install.post`, downloads weights — and the
+WebUI needs zero changes: forms render from `capabilities`.
+
+**Removing an engine**: stop it, delete (or move away) its folder, rescan.
+**Hiding without deleting**: *Disable engine* in its configuration panel.
+
+## Configuration (two layers)
+
+Engine **defaults** live in each engine's `engines/<id>/engine.toml` (shown
+above). Your **overrides** live in `config.toml` at the repo root, written
+by the Settings page or edited by hand:
+
+```toml
+[hub]
+host = "0.0.0.0"        # 127.0.0.1 = local only
+port = 5050
+max_upload_mb = 100
+
+[engines.melotts]
+port = 5066             # override the manifest default
+autostart = true
+idle_unload_min = 0     # keep resident
+enabled = false         # hide from Studio without deleting files
+env = { MELO_LANG = "ZH" }   # worker env vars — model variants go here
+```
+
+Precedence: `config.toml` > `engine.toml`. Overrides for a running engine
+apply on its next start. Model choice is set via env vars read by each
+adapter (`VOXCPM_MODEL`, `QWEN3_TTS_MODEL`, `INDEXTTS_MODEL`, `F5_MODEL`,
+`MOSS_MODEL`, `MELO_LANG` — see each `adapter.py` header).
+
+## Repo layout
 
 ```
-hub/        FastAPI management plane + static WebUI (Py3.12)
-sdk/        tts_hub_sdk — shared worker layer: unified HTTP contract,
-            param coercion, wav/mp3 encoding, single-thread inference
-            executor, orphan self-exit
-engines/    one directory per engine: engine.toml + pyproject + adapter.py
-config.toml hub settings + per-engine overrides (see "How configuration works")
+hub/        management plane: process supervision, SSE, jobs, SQLite, WebUI (Py3.12)
+sdk/        tts_hub_sdk — the shared worker layer: unified HTTP contract,
+            lenient param coercion, wav/mp3 encoding, single-thread
+            inference executor, orphan self-exit, OpenAPI export
+engines/    one folder per engine (manifest + pyproject + adapter)
+docs/api/   static OpenAPI documents, one per engine
+scripts/    hub.sh start/stop/status/logs
+deploy/     launchd unit for the hub
+config.toml hub settings + per-engine overrides
 data/       runtime state (gitignored): audio, voices, logs, hub.db
 ```
 
-Clients: [audio-book-maker](https://github.com/leoli-dev)'s providers point
-at the same ports the Windows box used — zero-change migration. The MOSS
-worker keeps the legacy multipart `/api/generate` (base64 JSON) dialect.
+## Acknowledgements
 
-Design/decision history lives in the private devlog
-(`project-devlog/projects/macos-tts-hub/`).
+Aviary stands on the engines' upstream teams and the Apple Silicon
+runtimes that host them: [mlx-audio](https://github.com/Blaizzy/mlx-audio),
+[mlx-indextts](https://github.com/solar2ain/mlx-indextts),
+[f5-tts-mlx](https://github.com/lucasnewman/f5-tts-mlx), and
+[GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS)'s built-in API server.

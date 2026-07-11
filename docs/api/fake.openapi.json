@@ -1,0 +1,295 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Aviary worker — fake",
+    "description": "TTS worker for the **fake** engine, speaking the Aviary unified contract.\n\n- **Voice modes**: preset_list, reference_audio\n- **Languages**: zh, en\n- **Native sample rate**: 24000 Hz\n- **Formats**: wav, mp3\n\nSuccessful synthesis responses are **raw audio bytes** (`audio/wav` or `audio/mpeg`) with `X-Audio-Duration` (seconds) and `X-Sample-Rate` headers; errors are plain text. Generation parameters are engine-specific — read `GET /capabilities` for the parameter schema this worker accepts.",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/": {
+      "get": {
+        "summary": "Health check",
+        "description": "Any 2xx response means the model is loaded and the worker is ready to synthesize.",
+        "operationId": "health__get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/capabilities": {
+      "get": {
+        "summary": "Engine capabilities",
+        "description": "Voice modes, preset voices, generation parameter schema (name/type/min/max/default), languages, output formats, native sample rate, and chunking hints. The Aviary WebUI renders its generation form from this document.",
+        "operationId": "capabilities_capabilities_get",
+        "responses": {
+          "200": {
+            "description": "This engine's capabilities",
+            "content": {
+              "application/json": {
+                "schema": {},
+                "example": {
+                  "engine": "fake",
+                  "voice_modes": [
+                    "preset_list",
+                    "reference_audio"
+                  ],
+                  "voices": [
+                    {
+                      "id": "sine",
+                      "label": "Sine"
+                    },
+                    {
+                      "id": "square",
+                      "label": "Square"
+                    },
+                    {
+                      "id": "triangle",
+                      "label": "Triangle"
+                    }
+                  ],
+                  "languages": [
+                    "zh",
+                    "en"
+                  ],
+                  "params": [
+                    {
+                      "name": "pitch_hz",
+                      "type": "float",
+                      "min": 80,
+                      "max": 2000,
+                      "default": 440,
+                      "step": 10,
+                      "label": "Pitch (Hz)"
+                    },
+                    {
+                      "name": "beep_sec",
+                      "type": "float",
+                      "min": 0.05,
+                      "max": 1.0,
+                      "default": 0.15,
+                      "step": 0.05,
+                      "label": "Beep length (s)"
+                    },
+                    {
+                      "name": "delay_sec",
+                      "type": "float",
+                      "min": 0,
+                      "max": 30,
+                      "default": 0,
+                      "step": 0.5,
+                      "label": "Simulated latency (s)"
+                    },
+                    {
+                      "name": "seed",
+                      "type": "int",
+                      "label": "Seed"
+                    }
+                  ],
+                  "formats": [
+                    "wav",
+                    "mp3"
+                  ],
+                  "sample_rate": 24000,
+                  "max_chunk_chars": 200
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/audio/speech": {
+      "post": {
+        "summary": "Synthesize speech (OpenAI-style)",
+        "description": "JSON body: `input` (required, the text), `response_format` (`wav` default | `mp3`), `voice` (preset id, when supported), `control` (voice description, when supported), `seed`, plus any engine parameter from `/capabilities` — values may be sent as strings, they are coerced leniently.",
+        "operationId": "speech_v1_audio_speech_post",
+        "responses": {
+          "200": {
+            "description": "Raw audio bytes. Headers: X-Audio-Duration (seconds, float), X-Sample-Rate (Hz).",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "audio/wav": {},
+              "audio/mpeg": {}
+            }
+          },
+          "400": {
+            "description": "Bad request (e.g. empty text)",
+            "content": {
+              "text/plain": {}
+            }
+          },
+          "500": {
+            "description": "Generation failed",
+            "content": {
+              "text/plain": {}
+            }
+          }
+        }
+      }
+    },
+    "/clone": {
+      "post": {
+        "summary": "Synthesize with a cloned voice",
+        "description": "Multipart form: `text` (required), `reference_audio` (required file — the voice to clone), `prompt_text` (its transcript; strongly recommended, required by some engines), `response_format`, plus engine parameters as string form fields. Reference uploads are cached by content hash, so resending the same voice for every chunk of a long text is cheap.",
+        "operationId": "clone_clone_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_clone_clone_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Raw audio bytes. Headers: X-Audio-Duration (seconds, float), X-Sample-Rate (Hz).",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "audio/wav": {},
+              "audio/mpeg": {}
+            }
+          },
+          "400": {
+            "description": "Bad request (e.g. empty text)",
+            "content": {
+              "text/plain": {}
+            }
+          },
+          "500": {
+            "description": "Generation failed",
+            "content": {
+              "text/plain": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Body_clone_clone_post": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "response_format": {
+            "type": "string",
+            "title": "Response Format",
+            "default": "wav"
+          },
+          "reference_audio": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "Reference Audio"
+          },
+          "prompt_audio": {
+            "anyOf": [
+              {
+                "type": "string",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Audio"
+          },
+          "prompt_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "reference_audio"
+        ],
+        "title": "Body_clone_clone_post"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

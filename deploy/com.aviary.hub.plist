@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- launchd unit for the Aviary hub (workers are managed by the hub itself).
+
+     Install:
+       sed "s|__REPO__|$(pwd)|g; s|__UV__|$(command -v uv)|g" \
+           deploy/com.aviary.hub.plist > ~/Library/LaunchAgents/com.aviary.hub.plist
+       launchctl load ~/Library/LaunchAgents/com.aviary.hub.plist
+     Remove:
+       launchctl unload ~/Library/LaunchAgents/com.aviary.hub.plist
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.aviary.hub</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__UV__</string>
+    <string>run</string>
+    <string>--directory</string>
+    <string>__REPO__/hub</string>
+    <string>tts-hub</string>
+  </array>
+  <key>WorkingDirectory</key><string>__REPO__/hub</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>__REPO__/data/logs/hub.log</string>
+  <key>StandardErrorPath</key><string>__REPO__/data/logs/hub.log</string>
+</dict>
+</plist>
