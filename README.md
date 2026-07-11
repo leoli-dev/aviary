@@ -1,48 +1,80 @@
 # macos-tts-hub
 
-Unified local TTS engine manager for Apple Silicon Macs (planning stage).
+Unified local TTS engine manager for Apple Silicon Macs.
 
 One hub process (FastAPI management plane + WebUI on `:5050`) supervises
 per-engine worker processes, each in its own isolated uv venv — because the
 engines' Python dependencies are mutually incompatible. Every worker speaks a
-common OpenAI-style HTTP contract (`POST /v1/audio/speech`, `POST /clone`)
-plus optional legacy dialects, on stable per-engine ports.
+common OpenAI-style HTTP contract (`POST /v1/audio/speech`, `POST /clone`,
+`GET /capabilities`) plus optional legacy dialects, on stable per-engine ports.
 
-Planned engines (first three migrate from a Windows/RTX-5070 box and keep
-their legacy ports; CosyVoice and ChatTTS were evaluated and dropped — they
-stay on Windows):
+## Engines (all implemented and verified)
 
-| Engine | Port | Backend plan | Phase |
-|---|---|---|---|
-| VoxCPM2 | 5077 | mlx-audio (port of [tts-server-voxcpm](https://github.com/leoli-dev/tts-server-voxcpm)) | P1 |
-| MOSS-TTS-Nano | 5075 | mlx-audio (ONNX fallback) | P2 |
-| MeloTTS | 5065 | PyTorch CPU (Py3.11 venv) | P2 |
-| Qwen3-TTS | 5051 | mlx-audio (Apache-2.0, native Chinese, 3s cloning) | P3 |
-| IndexTTS 1.5/2 | 5052 | mlx-audio 1.5; community MLX weights for v2 | P3 |
-| GPT-SoVITS | 5053 | official api_v2 wrapped (MIT, fine-tuned cloning) | P4 |
-| F5-TTS | 5054 | f5-tts-mlx | P4 |
+RTF measured on this machine (Apple Silicon, 128 GB); output verified by
+whisper transcription round-trips.
 
-Backlog candidates (one manifest each, when wanted): LongCat-AudioDiT,
-Higgs Audio v2, ZipVoice. Watching: Fish-Speech/OpenAudio S2 (top quality,
-weak macOS story today), VibeVoice, Zonos2.
+| Engine | Port | Backend | Voice paradigm | RTF |
+|---|---|---|---|---|
+| VoxCPM2 | 5077 | mlx-audio 8-bit | description (instruct) + cloning | ~0.44 |
+| MOSS-TTS-Nano | 5075 | mlx-audio | cloning (+ `/api/generate` legacy dialect) | ~1.5 |
+| MeloTTS | 5065 | PyTorch CPU (Py3.11) | fixed presets (ZH mix, EN accents) | ~0.48 |
+| Qwen3-TTS 1.7B Base | 5051 | mlx-audio 8-bit | default voice + 3s cloning (needs transcript) | ~0.24 warm |
+| IndexTTS2 | 5052 | solar2ain/mlx-indextts + 8-bit MLX weights | cloning + 8-emotion control | ~1.4 |
+| GPT-SoVITS v2ProPlus | 5053 | official api_v2.py subprocess (Py3.10, CPU) | cloning (fine-tune offline) | ~0.39 |
+| F5-TTS | 5054 | f5-tts-mlx | cloning (needs transcript) | ~0.54 |
+| fake | 5099 | none | test tones; exercises the whole pipeline | — |
+
+Notes: the mlx-audio IndexTTS 1.5 port skips words mid-sentence (verified by
+transcription) — that's why IndexTTS2 uses a dedicated runtime. CosyVoice and
+ChatTTS were evaluated and dropped; they stay on the Windows box.
 
 Adding a new engine = dropping an `engines/<name>/` directory with an
 `engine.toml` manifest and a small adapter class; the hub discovers it at
-startup.
+startup (or via the Settings page's rescan button) with zero UI changes.
 
-## WebUI (project focus)
+## Run
 
-Five pages — Dashboard (engine cards: status, memory, RTF, start/stop, live
-logs), Studio (capability-driven generation forms, waveform player, download),
-Voices (reference-voice library for cloning: upload, validate, preview,
-reuse by id), History, Settings. Long generations run as background jobs
-(`202 + job id`, SSE progress, cancellable). Responsive desktop + mobile,
-follows system dark/light with a manual override.
+```bash
+cd hub && uv run tts-hub          # WebUI + API on http://localhost:5050
+```
+
+Workers install their own venv on first start (uv sync + manifest
+`install.post` steps) and download model weights on first load. Engines
+default to stopped; start them from the Dashboard, or just submit a
+generation — the hub lazy-starts the engine. Idle engines unload after
+`idle_unload_min` (default 30 min) to protect unified memory.
+
+## WebUI
+
+Five pages — Dashboard (engine cards: status LED, memory, RTF, start/stop,
+live logs via SSE), Studio (capability-driven generation forms, waveform
+player, download, A/B multi-engine compare), Voices (reference-voice library
+for cloning: upload, validate, preview, reuse by id), History, Settings
+(config.toml editing + engine rescan). Long generations run as background
+jobs (`202 + job id`, SSE progress, cancellable, hub-side text chunking).
+Responsive desktop + mobile, follows system dark/light with a manual
+override.
 
 Stack (no build step): FastAPI + sse-starlette; Preact 10 + htm + signals as
-vendored ESM; Pico.css v2 + custom properties; wavesurfer.js v7. Audio is
-always served via `FileResponse` (Safari needs Range/206).
+vendored ESM; Pico.css v2 (conditional) + custom properties; wavesurfer.js
+v7. Audio is always served via `FileResponse` (Safari needs Range/206); SSE
+never passes through gzip.
 
-Status: research, architecture, and WebUI design complete — implementation
-starts at P0. Plans live in the private devlog
+## Layout
+
+```
+hub/        FastAPI management plane + static WebUI (Py3.12)
+sdk/        tts_hub_sdk — shared worker layer: unified HTTP contract,
+            param coercion, wav/mp3 encoding, single-thread inference
+            executor, orphan self-exit
+engines/    one directory per engine: engine.toml + pyproject + adapter.py
+config.toml global config + per-engine overrides (written by Settings page)
+data/       runtime state (gitignored): audio, voices, logs, hub.db
+```
+
+Clients: [audio-book-maker](https://github.com/leoli-dev)'s providers point
+at the same ports the Windows box used — zero-change migration. The MOSS
+worker keeps the legacy multipart `/api/generate` (base64 JSON) dialect.
+
+Design/decision history lives in the private devlog
 (`project-devlog/projects/macos-tts-hub/`).
