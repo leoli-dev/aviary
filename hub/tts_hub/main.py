@@ -35,7 +35,7 @@ def create_app() -> FastAPI:
         yield
         await sup.shutdown()
 
-    app = FastAPI(title="macos-tts-hub", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="Aviary hub", version="0.1.0", lifespan=lifespan)
     app.state.cfg = cfg
     app.state.events = events
     app.state.supervisor = sup

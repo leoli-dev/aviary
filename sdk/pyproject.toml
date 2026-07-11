@@ -1,7 +1,7 @@
 [project]
 name = "tts-hub-sdk"
 version = "0.1.0"
-description = "Shared worker layer for macos-tts-hub engines: unified HTTP contract, param coercion, audio encoding, single-thread inference executor"
+description = "Shared worker layer for Aviary engines: unified HTTP contract, param coercion, audio encoding, single-thread inference executor"
 license = "MIT"
 requires-python = ">=3.10"
 dependencies = [

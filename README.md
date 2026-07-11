@@ -1,4 +1,4 @@
-# Aviary (macos-tts-hub)
+# Aviary
 
 **Run every good open-source TTS engine on your Mac, behind one switchboard.**
 
@@ -61,8 +61,8 @@ its model card. Check the upstream license before commercial use.
 ## Setup
 
 ```bash
-git clone https://github.com/leoli-dev/macos-tts-hub.git
-cd macos-tts-hub
+git clone https://github.com/leoli-dev/aviary.git
+cd aviary
 cd hub && uv sync && cd ..     # the hub's own venv — the only manual install
 ```
 
@@ -80,7 +80,7 @@ from Hugging Face on first load. Expect a few minutes per engine, once.
 ./scripts/hub.sh stop
 ```
 
-Or run it in the foreground: `cd hub && uv run tts-hub` (Ctrl-C to stop).
+Or run it in the foreground: `cd hub && uv run aviary` (Ctrl-C to stop).
 Stopping the hub stops all engine workers with it.
 
 To keep it running across reboots, a launchd unit ships in

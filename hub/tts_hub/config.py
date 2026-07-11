@@ -48,7 +48,7 @@ def load_config() -> HubConfig:
 
 
 CONFIG_HEADER = """\
-# macos-tts-hub global config (written by the Settings page; edit freely).
+# Aviary global config (written by the Settings page; edit freely).
 #
 # Engine DEFAULTS do not live here — each engine declares its own defaults
 # in engines/<id>/engine.toml (port, python version, backend, model module,

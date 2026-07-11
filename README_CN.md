@@ -1,4 +1,4 @@
-# Aviary (macos-tts-hub)
+# Aviary
 
 **把优秀的开源 TTS 引擎都跑在你的 Mac 上,一个总机统一调度。**
 
@@ -56,8 +56,8 @@ model card。商用前请自查上游协议。
 ## 安装
 
 ```bash
-git clone https://github.com/leoli-dev/macos-tts-hub.git
-cd macos-tts-hub
+git clone https://github.com/leoli-dev/aviary.git
+cd aviary
 cd hub && uv sync && cd ..     # hub 自己的 venv——唯一需要手动装的东西
 ```
 
@@ -74,7 +74,7 @@ Hugging Face 下载。每个引擎首次需要几分钟,仅此一次。
 ./scripts/hub.sh stop
 ```
 
-也可以前台运行:`cd hub && uv run tts-hub`(Ctrl-C 停止)。停掉 hub 会
+也可以前台运行:`cd hub && uv run aviary`(Ctrl-C 停止)。停掉 hub 会
 连带停掉所有引擎 worker。
 
 想开机自启,仓库带了 launchd 配置

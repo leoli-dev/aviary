@@ -1,7 +1,7 @@
 [project]
-name = "tts-hub"
+name = "aviary"
 version = "0.1.0"
-description = "macos-tts-hub management plane: process supervision, unified gateway, WebUI"
+description = "Aviary management plane: process supervision, unified gateway, WebUI"
 license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.scripts]
-tts-hub = "tts_hub.main:main"
+aviary = "tts_hub.main:main"
 
 [build-system]
 requires = ["hatchling"]

@@ -1,3 +1,7 @@
+# NOTE: most runtime deps are installed OUT-OF-BAND from the upstream
+# requirements.txt (see engine.toml install.post). A bare `uv sync` here
+# strips them — re-run:
+#   uv pip install -r vendor/GPT-SoVITS/requirements.txt && uv pip install torchcodec
 [project]
 name = "tts-engine-gpt-sovits"
 version = "0.1.0"

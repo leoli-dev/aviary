@@ -6,3 +6,4 @@ __pycache__/
 engines/*/vendor/
 engines/indextts/model/
 .playwright-mcp/
+.impeccable/

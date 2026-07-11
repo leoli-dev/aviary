@@ -14,7 +14,7 @@ case "${1:-status}" in
   start)
     if [ -n "$(pid)" ]; then echo "already running on :$PORT (pid $(pid))"; exit 0; fi
     mkdir -p "$ROOT/data/logs"
-    (cd "$ROOT/hub" && nohup uv run tts-hub >> "$LOG" 2>&1 &)
+    (cd "$ROOT/hub" && nohup uv run aviary >> "$LOG" 2>&1 &)
     for _ in $(seq 1 30); do
       sleep 1
       if [ -n "$(pid)" ]; then echo "hub up on http://localhost:$PORT (pid $(pid))"; exit 0; fi

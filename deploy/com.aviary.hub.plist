@@ -18,7 +18,7 @@
     <string>run</string>
     <string>--directory</string>
     <string>__REPO__/hub</string>
-    <string>tts-hub</string>
+    <string>aviary</string>
   </array>
   <key>WorkingDirectory</key><string>__REPO__/hub</string>
   <key>RunAtLoad</key><true/>
