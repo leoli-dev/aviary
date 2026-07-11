@@ -62,11 +62,45 @@
   --shadow-lg: 0 12px 32px color-mix(in srgb, #2e2b25 22%, transparent);
 }
 
-/* Dark theme — Aviary shell overrides. Applied via [data-theme] on <html>
-   (manual pick) or by system preference when no manual pick is set. */
+/* Dark theme — Aviary shell overrides. Two triggers, no JS involved for
+   the follow-system case:
+   1. system prefers dark and no manual light pick  -> media query
+   2. manual dark pick                              -> [data-theme="dark"] */
+:root { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
-:root[data-theme="dark"],
-:root:not([data-theme="light"]).sys-dark {
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { color-scheme: dark; }
+  :root:not([data-theme="light"]) {
+    --color-bg: #1d1b19;
+    --color-surface: #2a2724;
+    --color-text: #efe7d8;
+    --color-divider: color-mix(in srgb, #efe7d8 18%, transparent);
+    --color-neutral-100: #2e2b25;
+    --color-neutral-200: #474238;
+    --color-neutral-300: #645c50;
+    --color-neutral-400: #82796a;
+    --color-neutral-600: #c0b6a5;
+    --color-neutral-700: #dcd3c4;
+    --color-neutral-800: #eee7db;
+    --color-neutral-900: #f9f4ed;
+    --color-accent-100: #402310;
+    --color-accent-200: #643312;
+    --color-accent-300: #8c491a;
+    --color-accent-700: #ffc6a5;
+    --color-accent-800: #ffe1d0;
+    --color-accent-900: #fff2eb;
+    --color-accent-2-100: #272e1b;
+    --color-accent-2-200: #3d472b;
+    --color-accent-2-300: #56633f;
+    --color-accent-2-700: #ccdbb2;
+    --color-accent-2-800: #e1eecc;
+    --color-accent-2-900: #f0fae1;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, .4);
+    --shadow-md: 0 3px 10px rgba(0, 0, 0, .45);
+    --shadow-lg: 0 12px 32px rgba(0, 0, 0, .55);
+  }
+}
+:root[data-theme="dark"] {
   --color-bg: #1d1b19;
   --color-surface: #2a2724;
   --color-text: #efe7d8;

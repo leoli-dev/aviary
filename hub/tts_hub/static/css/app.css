@@ -126,8 +126,10 @@
   max-height: 210px; overflow-y: auto;
   white-space: pre-wrap; word-break: break-all;
 }
-:root[data-theme="dark"] .logbox,
-:root:not([data-theme="light"]).sys-dark .logbox { background: #14120f; }
+:root[data-theme="dark"] .logbox { background: #14120f; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .logbox { background: #14120f; }
+}
 .logbox .t { color: var(--color-neutral-500); }
 .log-hint { font-size: 11px; color: var(--color-neutral-500); margin-top: 5px; }
 
@@ -231,8 +233,10 @@
   background: var(--color-neutral-900); color: var(--color-neutral-100);
   font-size: 13px; box-shadow: var(--shadow-lg); max-width: 88vw;
 }
-:root[data-theme="dark"] .toast,
-:root:not([data-theme="light"]).sys-dark .toast { background: var(--color-neutral-200); color: var(--color-neutral-900); }
+:root[data-theme="dark"] .toast { background: var(--color-neutral-200); color: var(--color-neutral-900); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .toast { background: var(--color-neutral-200); color: var(--color-neutral-900); }
+}
 
 /* ---- settings rows ---- */
 .set-row {

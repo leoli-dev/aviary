@@ -7,17 +7,12 @@
 <title>Aviary</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%229%22%20fill%3D%22%23c67139%22%2F%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23fff2eb%22%20stroke-width%3D%222.6%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20transform%3D%22matrix(1%200%200%201.1%200%200.2)%22%3E%3Cg%20transform%3D%22translate(1.5%203.8)%20scale(1.05)%22%20stroke-width%3D%222.48%22%3E%3Cpath%20d%3D%22M13%205.5h.01%22%2F%3E%3Cpath%20d%3D%22M2.8%2014.5H9.5a6.3%206.3%200%200%200%206.3-6.3v-2.4a3.2%203.2%200%200%200-5.8-1.8L1.6%2016.2%22%2F%3E%3Cpath%20d%3D%22M8%2014.8v2.7%22%2F%3E%3Cpath%20d%3D%22M11.2%2014.6v2.9%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22M21%2011.9a3%203%200%200%201%200%204.8%22%2F%3E%3Cpath%20d%3D%22M23.6%209.9a5.9%205.9%200%200%201%200%208.8%22%2F%3E%3Cpath%20d%3D%22M26.2%207.8a8.6%208.6%200%200%201%200%2013%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
 <script>
-/* Theme pre-paint: manual pick -> data-theme; system dark -> .sys-dark.
-   Runs before CSS so there is no flash on load. */
+/* Theme pre-paint: a manual pick sets data-theme before CSS loads, so
+   there is no flash. Follow-system needs no JS at all — it's a pure
+   prefers-color-scheme media query in the stylesheet. */
 (function () {
   var t = localStorage.getItem("aviary-theme");
   if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
-  var mq = window.matchMedia("(prefers-color-scheme: dark)");
-  var sync = function () {
-    document.documentElement.classList.toggle("sys-dark", mq.matches);
-  };
-  mq.addEventListener("change", sync);
-  sync();
 })();
 </script>
 <link rel="stylesheet" href="/vendor/fonts/fonts.css">
