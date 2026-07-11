@@ -2,7 +2,7 @@ import { html, render } from "./h.js";
 import { route, toasts, engines, connectSSE, refreshVoices, fmtGB, go,
          activeJobList } from "./store.js";
 import * as player from "./player.js";
-import { BirdMark, IcEngines, IcStudio, IcVoices, IcHistory, IcSettings } from "./icons.js";
+import { IcEngines, IcStudio, IcVoices, IcHistory, IcSettings } from "./icons.js";
 import { Engines } from "./pages/engines.js";
 import { Studio } from "./pages/studio.js";
 import { Voices } from "./pages/voices.js";
@@ -46,7 +46,7 @@ function App() {
   return html`<div class="shell">
     <aside class="side">
       <div class="brand">
-        <div class="brand-mark"><${BirdMark} /></div>
+        <img class="brand-mark" src="/assets/aviary-logo.svg" alt="Aviary" />
         <div>
           <div class="brand-name">Aviary</div>
           <div class="brand-sub">Local TTS engines</div>
@@ -63,7 +63,7 @@ function App() {
 
     <div class="main">
       <div class="mob-top">
-        <div class="brand-mark"><${BirdMark} size=${21} /></div>
+        <img class="brand-mark" src="/assets/aviary-logo.svg" alt="Aviary" />
         <div class="title">${PAGES[cur].title}</div>
         <div style="flex:1"></div>
         <span style="font-size:11.5px; color:var(--color-neutral-600); display:flex; align-items:center; gap:5px">

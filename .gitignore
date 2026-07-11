@@ -5,3 +5,4 @@ __pycache__/
 .DS_Store
 engines/*/vendor/
 engines/indextts/model/
+.playwright-mcp/
