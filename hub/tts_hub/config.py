@@ -47,6 +47,25 @@ def load_config() -> HubConfig:
     return cfg
 
 
+CONFIG_HEADER = """\
+# macos-tts-hub global config (written by the Settings page; edit freely).
+#
+# Engine DEFAULTS do not live here — each engine declares its own defaults
+# in engines/<id>/engine.toml (port, python version, backend, model module,
+# autostart, idle_unload_min, install steps). This file only holds:
+#   [hub]            hub-level settings
+#   [engines.<id>]   per-engine OVERRIDES on top of that engine's manifest
+#
+# Example overrides (any subset of keys):
+#   [engines.melotts]
+#   port = 5066
+#   autostart = true
+#   idle_unload_min = 0          # 0 = never unload
+#   env = { MELO_LANG = "ZH" }   # extra env vars for the worker process
+#
+"""
+
+
 def save_config(cfg: HubConfig) -> None:
     doc = {
         "hub": {
@@ -56,7 +75,7 @@ def save_config(cfg: HubConfig) -> None:
         },
         "engines": cfg.engines,
     }
-    CONFIG_PATH.write_text(tomli_w.dumps(doc))
+    CONFIG_PATH.write_text(CONFIG_HEADER + tomli_w.dumps(doc))
 
 
 @dataclasses.dataclass

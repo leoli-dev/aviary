@@ -1,6 +1,7 @@
 # macos-tts-hub
 
 Unified local TTS engine manager for Apple Silicon Macs.
+[中文说明 →](README_CN.md)
 
 One hub process (FastAPI management plane + WebUI on `:5050`) supervises
 per-engine worker processes, each in its own isolated uv venv — because the
@@ -10,8 +11,9 @@ common OpenAI-style HTTP contract (`POST /v1/audio/speech`, `POST /clone`,
 
 ## Engines (all implemented and verified)
 
-RTF measured on this machine (Apple Silicon, 128 GB); output verified by
-whisper transcription round-trips.
+RTF measured on this machine (Apple Silicon, 128 GB); every engine's output
+was verified by a whisper transcription round-trip (transcript matches the
+input text).
 
 | Engine | Port | Backend | Voice paradigm | RTF |
 |---|---|---|---|---|
@@ -28,38 +30,96 @@ Notes: the mlx-audio IndexTTS 1.5 port skips words mid-sentence (verified by
 transcription) — that's why IndexTTS2 uses a dedicated runtime. CosyVoice and
 ChatTTS were evaluated and dropped; they stay on the Windows box.
 
-### Adding an engine
-
-Create `engines/<name>/` with three files (copy `engines/fake/` as a
-template):
-
-- `engine.toml` — name/title, port, python version, `module = "adapter:Class"`,
-  optional `[install]` brew/post steps;
-- `pyproject.toml` — the engine's own deps + `tts-hub-sdk` path dependency;
-- `adapter.py` — a class with `capabilities`, `load()`, and
-  `synthesize(text, params, ref_audio, ref_text) -> (waveform, sample_rate)`.
-
-Then click 设置 → 重新扫描引擎 (or restart the hub). First start creates
-the venv, runs `install.post`, and downloads weights. The WebUI needs zero
-changes — forms render from the engine's `capabilities`.
-
-### Removing an engine
-
-Stop it, delete (or move away) its `engines/<name>/` directory, rescan.
-Per-engine overrides (port, autostart, idle unload) live under `[engines]`
-in `config.toml`, editable from the Settings page.
-
 ## Run
 
 ```bash
 cd hub && uv run tts-hub          # WebUI + API on http://localhost:5050
 ```
 
-Workers install their own venv on first start (uv sync + manifest
+Workers install their own venv on first start (`uv sync` + the manifest's
 `install.post` steps) and download model weights on first load. Engines
 default to stopped; start them from the Dashboard, or just submit a
 generation — the hub lazy-starts the engine. Idle engines unload after
 `idle_unload_min` (default 30 min) to protect unified memory.
+
+## How configuration works (two layers)
+
+**Layer 1 — engine defaults: `engines/<id>/engine.toml`.** Each engine
+ships its own manifest. This is where an engine's port, Python version,
+backend, adapter module, autostart, idle-unload timeout, and install steps
+are declared:
+
+```toml
+[engine]
+name = "melotts"
+title = "MeloTTS"
+port = 5065
+backend = "pytorch-cpu"
+python = "3.11"
+module = "adapter:MeloEngine"     # class inside the engine's adapter.py
+autostart = false
+idle_unload_min = 30              # minutes idle before auto-unload; 0 = resident
+
+[install]                          # one-time steps on first start
+brew = ["mecab"]                   # informational (checked by you, not auto-run)
+post = ["python -m unidic download"]   # run inside the fresh venv
+```
+
+Model choice is engine-specific and set via env vars read by the adapter
+(e.g. `VOXCPM_MODEL`, `QWEN3_TTS_MODEL`, `INDEXTTS_MODEL`, `F5_MODEL`,
+`MOSS_MODEL`, `MELO_LANG`) — see each engine's `adapter.py` header.
+
+**Layer 2 — your overrides: `config.toml` at the repo root.** Written by
+the Settings page (or edit by hand). It holds hub-level settings plus
+per-engine overrides on top of the manifest defaults — so it stays small
+until you actually override something:
+
+```toml
+[hub]
+host = "0.0.0.0"        # 0.0.0.0 = reachable from the LAN (iPhone)
+port = 5050
+
+[engines.melotts]
+port = 5066             # override the manifest's port
+autostart = true
+idle_unload_min = 0     # keep resident
+env = { MELO_LANG = "ZH" }   # extra env for the worker (e.g. model variant)
+```
+
+Precedence: `config.toml` override > `engine.toml` default. Overrides for a
+running engine apply on its next start.
+
+## Adding an engine
+
+Create `engines/<name>/` with three files (copy `engines/fake/` as a
+template):
+
+1. `engine.toml` — the manifest shown above;
+2. `pyproject.toml` — the engine's own dependencies plus the shared SDK:
+
+   ```toml
+   [project]
+   name = "tts-engine-myengine"
+   requires-python = ">=3.12"
+   dependencies = ["some-tts-lib", "tts-hub-sdk"]
+
+   [tool.uv.sources]
+   tts-hub-sdk = { path = "../../sdk", editable = true }
+   ```
+
+3. `adapter.py` — one class with a `capabilities` dict, `load()`, and
+   `synthesize(text, params, ref_audio=None, ref_text=None)` returning
+   `(waveform, sample_rate)`. The `capabilities` dict declares voice modes,
+   parameter schema, languages, formats — the WebUI renders its form from
+   it, so no UI changes are ever needed.
+
+Then click 设置 → 重新扫描引擎 (or restart the hub). The first start
+creates the venv, runs `install.post`, and downloads weights.
+
+## Removing an engine
+
+Stop it, delete (or move away) its `engines/<name>/` directory, and rescan.
+Its overrides in `config.toml` (if any) can be deleted too.
 
 ## WebUI
 
@@ -85,7 +145,7 @@ sdk/        tts_hub_sdk — shared worker layer: unified HTTP contract,
             param coercion, wav/mp3 encoding, single-thread inference
             executor, orphan self-exit
 engines/    one directory per engine: engine.toml + pyproject + adapter.py
-config.toml global config + per-engine overrides (written by Settings page)
+config.toml hub settings + per-engine overrides (see "How configuration works")
 data/       runtime state (gitignored): audio, voices, logs, hub.db
 ```
 
