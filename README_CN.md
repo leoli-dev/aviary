@@ -1,6 +1,15 @@
-# Aviary
+<p align="center">
+  <img src="hub/tts_hub/static/assets/aviary-logo.svg" width="96" alt="Aviary logo">
+</p>
 
-**把优秀的开源 TTS 引擎都跑在你的 Mac 上,一个总机统一调度。**
+<h1 align="center">Aviary</h1>
+
+<p align="center"><b>把优秀的开源 TTS 引擎都跑在你的 Mac 上,一个总机统一调度。</b></p>
+
+<p align="center">
+  <img src="docs/screenshots/desktop.png" width="76%" alt="Aviary — 引擎页(桌面,浅色)">
+  <img src="docs/screenshots/mobile.png" width="20.5%" alt="Aviary — Studio(移动端,深色)">
+</p>
 
 Aviary 是 Apple Silicon 上的本地语音合成(TTS)引擎自托管管理台。一个 hub
 进程(管理面 + WebUI,`:5050`)监督多个引擎 worker 进程,每个引擎跑在自己

@@ -1,6 +1,15 @@
-# Aviary
+<p align="center">
+  <img src="hub/tts_hub/static/assets/aviary-logo.svg" width="96" alt="Aviary logo">
+</p>
 
-**Run every good open-source TTS engine on your Mac, behind one switchboard.**
+<h1 align="center">Aviary</h1>
+
+<p align="center"><b>Run every good open-source TTS engine on your Mac, behind one switchboard.</b></p>
+
+<p align="center">
+  <img src="docs/screenshots/desktop.png" width="76%" alt="Aviary — Engines page (desktop, light)">
+  <img src="docs/screenshots/mobile.png" width="20.5%" alt="Aviary — Studio (mobile, dark)">
+</p>
 
 Aviary is a self-hosted manager for local text-to-speech engines on Apple
 Silicon. One hub process (management plane + WebUI on `:5050`) supervises
