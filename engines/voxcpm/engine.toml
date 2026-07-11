@@ -1,0 +1,9 @@
+[engine]
+name = "voxcpm"
+title = "VoxCPM2"
+port = 5077
+backend = "mlx"
+python = "3.12"
+module = "adapter:VoxCPMEngine"
+autostart = false
+idle_unload_min = 30

@@ -1,0 +1,12 @@
+[project]
+name = "tts-engine-voxcpm"
+version = "0.1.0"
+description = "VoxCPM2 worker (mlx-audio, Apple Silicon) — port of tts-server-voxcpm"
+requires-python = ">=3.12"
+dependencies = [
+    "mlx-audio>=0.4.5",
+    "tts-hub-sdk",
+]
+
+[tool.uv.sources]
+tts-hub-sdk = { path = "../../sdk", editable = true }
