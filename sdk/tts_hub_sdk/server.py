@@ -79,8 +79,8 @@ def build_app(engine, *, name: str | None = None,
         log.info("engine %s loaded", name)
         yield
 
-    modes = ", ".join(caps.get("voice_modes", [])) or "none"
-    langs = ", ".join(caps.get("languages", [])) or "unspecified"
+    modes = ", ".join(initial_caps.get("voice_modes", [])) or "none"
+    langs = ", ".join(initial_caps.get("languages", [])) or "unspecified"
     app = FastAPI(
         title=f"Aviary worker — {name}",
         version="0.1.0",
@@ -89,8 +89,8 @@ def build_app(engine, *, name: str | None = None,
             f"unified contract.\n\n"
             f"- **Voice modes**: {modes}\n"
             f"- **Languages**: {langs}\n"
-            f"- **Native sample rate**: {caps.get('sample_rate', '?')} Hz\n"
-            f"- **Formats**: {', '.join(caps.get('formats', ['wav']))}\n\n"
+            f"- **Native sample rate**: {initial_caps.get('sample_rate', '?')} Hz\n"
+            f"- **Formats**: {', '.join(initial_caps.get('formats', ['wav']))}\n\n"
             "Successful synthesis responses are **raw audio bytes** "
             "(`audio/wav` or `audio/mpeg`) with `X-Audio-Duration` (seconds) "
             "and `X-Sample-Rate` headers; errors are plain text. "
