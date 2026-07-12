@@ -4,7 +4,7 @@ import { t, tBackend } from "../i18n.js";
 import { engines, jobs, voices, toast, confirmDialog, dialog, fmtGB, fmtUp, STATUS,
          openConfigFor, activeJobList, go } from "../store.js";
 import { IcRescan, IcHelp, IcLogs, IcSliders, IcWarn, IcStart, IcStop, IcStudio, IcInfo } from "../icons.js";
-import { modesOf, defaultsOf, ResultCard } from "./studio.js";
+import { modesOf, ResultCard } from "./studio.js";
 
 function LogDrawer({ engineId }) {
   const [lines, setLines] = useState([]);
@@ -124,8 +124,11 @@ function EngineCard({ e }) {
   const [logsOpen, setLogsOpen] = useState(false);
   const [cfgOpen, setCfgOpen] = useState(openConfigFor.value === e.id);
   const [testJobId, setTestJobId] = useState(null);
+  const [testStarting, setTestStarting] = useState(false);
+  const testAbort = useRef(null);
   useEffect(() => {
     if (openConfigFor.value === e.id) { setCfgOpen(true); openConfigFor.value = null; }
+    return () => testAbort.current?.abort();
   }, []);
 
   const st = STATUS[e.status] || STATUS.stopped;
@@ -149,22 +152,26 @@ function EngineCard({ e }) {
   const modes = modesOf(caps);
   const cloneOnly = modes.length === 1 && modes[0] === "clone";
   const withTranscript = voices.value.find(v => v.transcript);
-  const testVoice = withTranscript || voices.value[0];
   const needsVoice = cloneOnly &&
     (!voices.value.length || (caps?.requires_ref_text && !withTranscript));
   const testRunning = testJobId &&
     ["queued", "starting_engine", "running"].includes(jobs.value[testJobId]?.status);
 
   const runTest = async () => {
-    const params = defaultsOf(caps?.params);
-    if (modes.includes("preset") && caps.voices?.length) params.voice = caps.voices[0].id;
+    const controller = new AbortController();
+    testAbort.current = controller;
+    setTestStarting(true);
     try {
-      const res = await api.post("/api/generate", {
-        engine: e.id, text: t("engines.testSentence"), params,
-        voice_id: cloneOnly ? testVoice?.id : null, response_format: "wav",
-      });
+      const res = await api.post(`/api/engines/${e.id}/test`, {
+        text: t("engines.testSentence"), response_format: "wav",
+      }, { signal: controller.signal });
       setTestJobId(res.job_id);
-    } catch (err) { toast(`${e.title}: ${tBackend(err.message)}`); }
+    } catch (err) {
+      if (err.name !== "AbortError") toast(`${e.title}: ${tBackend(err.message)}`);
+    } finally {
+      if (testAbort.current === controller) testAbort.current = null;
+      setTestStarting(false);
+    }
   };
 
   return html`<div class="card elev-sm ecard" style=${e.enabled ? "" : "opacity:.62"}>
@@ -202,7 +209,7 @@ function EngineCard({ e }) {
             <button class="btn btn-secondary" style="min-height:40px" onClick=${act("stop")}>
               <${IcStop} /> ${t("engines.stop")}
             </button>`}
-          <button class="btn btn-secondary" style="min-height:40px" disabled=${busy || testRunning || needsVoice}
+          <button class="btn btn-secondary" style="min-height:40px" disabled=${busy || testStarting || testRunning || needsVoice}
                   title=${needsVoice ? t("engines.testNeedsVoice") : ""} onClick=${runTest}>
             <${IcStudio} size=${14} /> ${t("engines.test")}
           </button>

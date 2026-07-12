@@ -66,10 +66,10 @@ def _cache_ref_audio(ref_dir: str, data: bytes, ext: str) -> str:
 
 def build_app(engine, *, name: str | None = None,
               dialects: list[APIRouter] | None = None) -> FastAPI:
-    caps = dict(engine.capabilities)
-    name = name or caps.get("engine", "engine")
+    initial_caps = dict(engine.capabilities)
+    name = name or initial_caps.get("engine", "engine")
     runner = InferenceRunner(engine)
-    param_schema = caps.get("params", [])
+    param_schema = initial_caps.get("params", [])
     ref_dir = os.path.join(tempfile.gettempdir(), f"tts-hub-refs-{name}")
     os.makedirs(ref_dir, exist_ok=True)
 
@@ -132,9 +132,11 @@ def build_app(engine, *, name: str | None = None,
                          "hints. The Aviary WebUI renders its generation "
                          "form from this document.",
              responses={200: {"description": "This engine's capabilities",
-                              "content": {"application/json": {"example": caps}}}})
+                              "content": {"application/json": {"example": initial_caps}}}})
     async def capabilities() -> JSONResponse:
-        return JSONResponse(caps)
+        # Some adapters learn their native sample rate at load time. Return the
+        # live contract rather than the pre-load documentation snapshot.
+        return JSONResponse(engine.capabilities)
 
     @app.post("/v1/audio/speech", summary="Synthesize speech (OpenAI-style)",
               responses=AUDIO_RESPONSE,

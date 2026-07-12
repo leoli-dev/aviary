@@ -7,10 +7,11 @@ async function check(res) {
 
 export const api = {
   get: (url) => fetch(url).then(check),
-  post: (url, body) => fetch(url, {
+  post: (url, body, options = {}) => fetch(url, {
     method: "POST",
     headers: body !== undefined ? { "content-type": "application/json" } : {},
     body: body !== undefined ? JSON.stringify(body) : undefined,
+    ...options,
   }).then(check),
   del: (url) => fetch(url, { method: "DELETE" }).then(check),
   put: (url, body) => fetch(url, {

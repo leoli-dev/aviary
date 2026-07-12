@@ -120,13 +120,7 @@ class JobManager:
         if eng.status != "ready":
             job.status = "starting_engine"
             self._publish(job)
-            await eng.start()
-            deadline = time.time() + 900
-            while eng.status in ("installing", "starting") and time.time() < deadline:
-                await asyncio.sleep(0.5)
-            if eng.status != "ready":
-                raise RuntimeError(
-                    f"engine {job.engine} failed to start: {eng.error or eng.status}")
+            await eng.ensure_ready()
         return eng
 
     async def _run(self, job: Job):

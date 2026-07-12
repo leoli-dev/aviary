@@ -42,7 +42,7 @@ def load_config() -> HubConfig:
         max_upload_mb=int(hub.get("max_upload_mb", 100)),
         engines=raw.get("engines", {}),
     )
-    for sub in ("audio", "voices", "logs", "run"):
+    for sub in ("audio", "voices", "logs", "run", "capabilities"):
         (cfg.data_path / sub).mkdir(parents=True, exist_ok=True)
     return cfg
 

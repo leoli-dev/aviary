@@ -114,6 +114,59 @@ def build_router(app_state) -> APIRouter:
                           body.get("response_format") or "wav")
         return JSONResponse({"job_id": job.id}, status_code=202)
 
+    @r.post("/engines/{engine_id}/test", status_code=202)
+    async def engine_test(engine_id: str, request: Request):
+        """One-click test that waits for live capabilities before choosing a mode.
+
+        Clone-only engines cannot be tested until a worker has declared its
+        capabilities.  Keeping the decision here prevents a cold browser
+        snapshot from submitting a doomed no-reference job.
+        """
+        eng = _engine_or_404(engine_id)
+        body = await request.json()
+        text = (body.get("text") or "").strip()
+        if not text:
+            return PlainTextResponse("empty text", status_code=400)
+        try:
+            await eng.ensure_ready()
+        except RuntimeError as exc:
+            return PlainTextResponse(str(exc), status_code=409)
+        if await request.is_disconnected():
+            return PlainTextResponse("test request cancelled", status_code=499)
+
+        caps = eng.capabilities or {}
+        modes = caps.get("voice_modes") or []
+        usable_modes = set(modes) & {"preset_list", "description", "reference_audio"}
+        params = {
+            str(spec["name"]): spec["default"]
+            for spec in caps.get("params") or []
+            if isinstance(spec, dict) and spec.get("name") and spec.get("default") is not None
+        }
+        has_presets = "preset_list" in modes and bool(caps.get("voices"))
+        clone_only = usable_modes == {"reference_audio"}
+        voice_id = None
+        if has_presets:
+            params["voice"] = caps["voices"][0]["id"]
+        elif clone_only:
+            rows = db.query("SELECT * FROM voices ORDER BY created_at DESC")
+            voice = next((row for row in rows if row["transcript"]), None)
+            voice = voice or (rows[0] if rows else None)
+            if not voice:
+                return PlainTextResponse(
+                    f"{eng.m.title} needs a saved reference voice to test",
+                    status_code=409)
+            if caps.get("requires_ref_text") and not voice["transcript"]:
+                return PlainTextResponse(
+                    f"{eng.m.title} needs a reference voice with a transcript to test",
+                    status_code=409)
+            voice_id = voice["id"]
+
+        if await request.is_disconnected():
+            return PlainTextResponse("test request cancelled", status_code=499)
+        job = jobs.submit(engine_id, text, params, voice_id,
+                          body.get("response_format") or "wav")
+        return JSONResponse({"job_id": job.id}, status_code=202)
+
     @r.get("/jobs/{job_id}")
     async def job_get(job_id: str):
         job = jobs.jobs.get(job_id)

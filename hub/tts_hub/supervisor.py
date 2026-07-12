@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
+import json
 import logging
 import os
 import signal
@@ -29,6 +31,7 @@ log = logging.getLogger("hub.supervisor")
 
 HEALTH_TIMEOUT_S = 900   # model load can take minutes on first download
 LOG_RING = 400
+CAPS_CACHE_SCHEMA = 1
 
 
 class EngineProc:
@@ -50,6 +53,67 @@ class EngineProc:
         self._lock = asyncio.Lock()
         self._tasks: list[asyncio.Task] = []
         self.log_file = cfg.data_path / "logs" / f"{manifest.id}.log"
+        self._load_cached_capabilities()
+
+    @property
+    def _caps_cache_path(self) -> Path:
+        return self.cfg.data_path / "capabilities" / f"{self.m.id}.json"
+
+    def _caps_fingerprint(self) -> str:
+        """Fingerprint the local adapter contract without importing its venv."""
+        module_name = self.m.module.split(":", 1)[0].replace(".", "/")
+        sources = (self.m.dir / "engine.toml", self.m.dir / f"{module_name}.py")
+        digest = hashlib.sha256()
+        for source in sources:
+            try:
+                digest.update(source.read_bytes())
+            except OSError:
+                digest.update(str(source).encode())
+            digest.update(b"\0")
+        return digest.hexdigest()
+
+    def _load_cached_capabilities(self) -> None:
+        path = self._caps_cache_path
+        if not path.exists():
+            return
+        try:
+            cached = json.loads(path.read_text())
+            caps = cached["capabilities"]
+            if (cached.get("schema_version") != CAPS_CACHE_SCHEMA
+                    or cached.get("engine_id") != self.m.id
+                    or cached.get("fingerprint") != self._caps_fingerprint()
+                    or not isinstance(caps, dict)):
+                raise ValueError("stale or invalid capability cache")
+            self.capabilities = caps
+            log.info("loaded cached capabilities for %s", self.m.id)
+        except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
+            log.warning("ignoring capability cache for %s: %s", self.m.id, exc)
+
+    def _persist_capabilities(self) -> None:
+        if not isinstance(self.capabilities, dict):
+            return
+        path = self._caps_cache_path
+        doc = {
+            "schema_version": CAPS_CACHE_SCHEMA,
+            "engine_id": self.m.id,
+            "fingerprint": self._caps_fingerprint(),
+            "cached_at": time.time(),
+            "capabilities": self.capabilities,
+        }
+        tmp = path.with_suffix(".tmp")
+        try:
+            tmp.write_text(json.dumps(doc, ensure_ascii=False, sort_keys=True))
+            os.replace(tmp, path)
+        except OSError as exc:
+            log.warning("could not persist capabilities for %s: %s", self.m.id, exc)
+            with contextlib.suppress(OSError):
+                tmp.unlink()
+
+    def refresh_manifest(self, manifest: EngineManifest) -> None:
+        """Refresh stopped-engine metadata and reload its matching cache."""
+        self.m = manifest
+        self.capabilities = None
+        self._load_cached_capabilities()
 
     # ---- public snapshot -------------------------------------------------
     def snapshot(self, with_caps: bool = True) -> dict:
@@ -178,6 +242,7 @@ class EngineProc:
                     if r.status_code < 300:
                         caps = await client.get(self.base_url + "/capabilities")
                         self.capabilities = caps.json() if caps.status_code == 200 else {}
+                        self._persist_capabilities()
                         self.touch()
                         self._log_line("[hub] worker healthy; engine ready")
                         self._set_status("ready")
@@ -188,6 +253,16 @@ class EngineProc:
         if self.status == "starting":
             self._log_line("[hub] health check timed out")
             await self.stop(error="health check timed out")
+
+    async def ensure_ready(self) -> None:
+        """Start the worker if needed and wait until its capabilities are live."""
+        if self.status != "ready":
+            await self.start()
+        deadline = time.time() + HEALTH_TIMEOUT_S
+        while self.status in ("installing", "starting") and time.time() < deadline:
+            await asyncio.sleep(0.25)
+        if self.status != "ready":
+            raise RuntimeError(self.error or f"engine {self.m.id} failed to start ({self.status})")
 
     async def _watch_exit(self):
         assert self.proc
@@ -259,7 +334,7 @@ class Supervisor:
             if mid in self.engines:
                 cur = self.engines[mid]
                 if cur.status in ("stopped", "error"):
-                    cur.m = m
+                    cur.refresh_manifest(m)
                 else:  # running: only refresh settings that apply live
                     cur.m.autostart = m.autostart
                     cur.m.idle_unload_min = m.idle_unload_min
