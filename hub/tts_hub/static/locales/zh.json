@@ -57,6 +57,10 @@
   "engines.enable": "启用",
   "engines.openLogs": "查看日志",
   "engines.installingNote": "正在安装依赖并下载模型权重——进度见日志",
+  "engines.test": "试听",
+  "engines.testSentence": "你好，这是一个快速的语音测试，让你在使用之前先听听这个引擎的声音效果。",
+  "engines.testNeedsVoice": "需要先保存一个参考音色才能测试。",
+  "engines.testNeedsVoiceHint": "该引擎仅支持声音克隆——请先保存一个参考音色。",
 
   "cfg.kicker": "引擎配置——覆盖项写入 config.toml",
   "cfg.port": "端口",

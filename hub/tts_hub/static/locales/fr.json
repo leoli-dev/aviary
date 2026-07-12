@@ -57,6 +57,10 @@
   "engines.enable": "Activer",
   "engines.openLogs": "Voir les journaux",
   "engines.installingNote": "Installation des dépendances et téléchargement des poids du modèle — voir les journaux pour la progression",
+  "engines.test": "Tester",
+  "engines.testSentence": "Bonjour — ceci est un test rapide de la voix, pour l'entendre avant de l'utiliser.",
+  "engines.testNeedsVoice": "Nécessite une voix de référence enregistrée pour tester.",
+  "engines.testNeedsVoiceHint": "Ce moteur ne fait que du clonage de voix — enregistrez d'abord une voix de référence.",
 
   "cfg.kicker": "Configuration du moteur — les surcharges sont écrites dans config.toml",
   "cfg.port": "Port",

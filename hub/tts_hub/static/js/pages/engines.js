@@ -1,9 +1,10 @@
 import { html, useState, useEffect, useRef } from "../h.js";
 import { api } from "../api.js";
 import { t, tBackend } from "../i18n.js";
-import { engines, jobs, toast, confirmDialog, dialog, fmtGB, fmtUp, STATUS,
+import { engines, jobs, voices, toast, confirmDialog, dialog, fmtGB, fmtUp, STATUS,
          openConfigFor, activeJobList, go } from "../store.js";
-import { IcRescan, IcHelp, IcLogs, IcSliders, IcWarn, IcStart, IcStop } from "../icons.js";
+import { IcRescan, IcHelp, IcLogs, IcSliders, IcWarn, IcStart, IcStop, IcStudio, IcInfo } from "../icons.js";
+import { modesOf, defaultsOf, ResultCard } from "./studio.js";
 
 function LogDrawer({ engineId }) {
   const [lines, setLines] = useState([]);
@@ -122,6 +123,7 @@ function ConfigPanel({ e, onClose }) {
 function EngineCard({ e }) {
   const [logsOpen, setLogsOpen] = useState(false);
   const [cfgOpen, setCfgOpen] = useState(openConfigFor.value === e.id);
+  const [testJobId, setTestJobId] = useState(null);
   useEffect(() => {
     if (openConfigFor.value === e.id) { setCfgOpen(true); openConfigFor.value = null; }
   }, []);
@@ -142,6 +144,28 @@ function EngineCard({ e }) {
     ? t("engines.idleUnloadAfter", { status: t(st.label), n: e.idle_unload_min })
     : t(st.label);
   const busy = ["installing", "starting", "stopping"].includes(e.status);
+
+  const caps = e.capabilities || null;
+  const modes = modesOf(caps);
+  const cloneOnly = modes.length === 1 && modes[0] === "clone";
+  const withTranscript = voices.value.find(v => v.transcript);
+  const testVoice = withTranscript || voices.value[0];
+  const needsVoice = cloneOnly &&
+    (!voices.value.length || (caps?.requires_ref_text && !withTranscript));
+  const testRunning = testJobId &&
+    ["queued", "starting_engine", "running"].includes(jobs.value[testJobId]?.status);
+
+  const runTest = async () => {
+    const params = defaultsOf(caps?.params);
+    if (modes.includes("preset") && caps.voices?.length) params.voice = caps.voices[0].id;
+    try {
+      const res = await api.post("/api/generate", {
+        engine: e.id, text: t("engines.testSentence"), params,
+        voice_id: cloneOnly ? testVoice?.id : null, response_format: "wav",
+      });
+      setTestJobId(res.job_id);
+    } catch (err) { toast(`${e.title}: ${tBackend(err.message)}`); }
+  };
 
   return html`<div class="card elev-sm ecard" style=${e.enabled ? "" : "opacity:.62"}>
     <div class="ecard-row">
@@ -178,6 +202,10 @@ function EngineCard({ e }) {
             <button class="btn btn-secondary" style="min-height:40px" onClick=${act("stop")}>
               <${IcStop} /> ${t("engines.stop")}
             </button>`}
+          <button class="btn btn-secondary" style="min-height:40px" disabled=${busy || testRunning || needsVoice}
+                  title=${needsVoice ? t("engines.testNeedsVoice") : ""} onClick=${runTest}>
+            <${IcStudio} size=${14} /> ${t("engines.test")}
+          </button>
           <button class="btn btn-secondary" style="min-height:40px; ${logsOpen ? "background:color-mix(in srgb, var(--color-text) 10%, transparent)" : ""}"
                   aria-expanded=${logsOpen} onClick=${() => setLogsOpen(!logsOpen)}>
             <${IcLogs} size=${14} /> ${t("engines.logs")}
@@ -200,6 +228,15 @@ function EngineCard({ e }) {
                 onClick=${() => setLogsOpen(true)}>${t("engines.openLogs")}</button>
       </div>`}
 
+    ${e.enabled && needsVoice && html`
+      <div class="notice notice-info" style="margin-top:14px">
+        <${IcInfo} size=${15} />
+        <span style="flex:1">${t("engines.testNeedsVoiceHint")}</span>
+        <button class="btn btn-ghost" style="font-size:12px" onClick=${() => go("voices")}>
+          ${t("studio.manageVoices")}
+        </button>
+      </div>`}
+
     ${e.status === "installing" && html`
       <div style="margin-top:14px">
         <div class="install-track"><div class="install-fill" style="width:100%"></div></div>
@@ -210,6 +247,7 @@ function EngineCard({ e }) {
 
     ${logsOpen && html`<${LogDrawer} engineId=${e.id} />`}
     ${cfgOpen && html`<${ConfigPanel} e=${e} onClose=${() => setCfgOpen(false)} />`}
+    ${testJobId && html`<div style="margin-top:14px"><${ResultCard} jobId=${testJobId} /></div>`}
   </div>`;
 }
 

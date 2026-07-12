@@ -39,7 +39,7 @@ function App() {
       <span class=${cls === "nav-btn" ? "grow" : ""}>${t(p.title)}</span>
       ${cls === "nav-btn" && id === "engines" && html`
         <span style="font-size:11px; font-weight:400; color:var(--color-accent-2-700); display:flex; align-items:center; gap:5px">
-          <span class="dot dot-run" style="width:7px; height:7px"></span>${running}
+          <span class="dot dot-run" style="width:7px; height:7px"></span><span>${running}</span>
         </span>`}
     </button>`;
   };
@@ -56,7 +56,7 @@ function App() {
       ${Object.keys(PAGES).map(id => nav(id, "nav-btn"))}
       <div style="flex:1"></div>
       <div class="side-foot">
-        <div class="head"><span class="dot dot-run"></span>${t("app.running", { n: running })}</div>
+        <div class="head"><span class="dot dot-run"></span><span>${t("app.running", { n: running })}</span></div>
         <div>${t("app.inMemory", { v: fmtGB(totalRss) })}</div>
         <div>${active.length
           ? t(active.length > 1 ? "app.jobsRunning" : "app.jobRunning", { n: active.length })
@@ -70,7 +70,7 @@ function App() {
         <div class="title">${t(PAGES[cur].title)}</div>
         <div style="flex:1"></div>
         <span style="font-size:11.5px; color:var(--color-neutral-600); display:flex; align-items:center; gap:5px">
-          <span class="dot dot-run" style="width:7px; height:7px"></span>${t("app.running", { n: running })}
+          <span class="dot dot-run" style="width:7px; height:7px"></span><span>${t("app.running", { n: running })}</span>
         </span>
       </div>
       <div class="content"><div class="content-inner"><${Page} /></div></div>

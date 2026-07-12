@@ -9,7 +9,7 @@ const MODE_LABEL = {
   preset: "studio.modePreset", describe: "studio.modeDescribe", clone: "studio.modeClone",
 };
 
-function modesOf(caps) {
+export function modesOf(caps) {
   if (!caps) return [];
   const m = [];
   if (caps.voice_modes?.includes("preset_list") && caps.voices?.length) m.push("preset");
@@ -18,13 +18,13 @@ function modesOf(caps) {
   return m;
 }
 
-function defaultsOf(schema) {
+export function defaultsOf(schema) {
   const d = {};
   for (const s of schema || []) if (s.default != null) d[s.name] = s.default;
   return d;
 }
 
-function ResultCard({ jobId }) {
+export function ResultCard({ jobId }) {
   const j = jobs.value[jobId];
   if (!j) return null;
   const eng = engines.value.find(e => e.id === j.engine);

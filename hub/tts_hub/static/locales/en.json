@@ -57,6 +57,10 @@
   "engines.enable": "Enable",
   "engines.openLogs": "Open logs",
   "engines.installingNote": "Installing dependencies & downloading model weights — see logs for progress",
+  "engines.test": "Test",
+  "engines.testSentence": "Hello there — this is a quick voice test, so you can hear how this engine sounds before using it.",
+  "engines.testNeedsVoice": "Needs a saved reference voice to test.",
+  "engines.testNeedsVoiceHint": "This engine only clones voices — save a reference voice first.",
 
   "cfg.kicker": "Engine configuration — overrides written to config.toml",
   "cfg.port": "Port",

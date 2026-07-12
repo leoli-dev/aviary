@@ -47,7 +47,7 @@ export function tLabel(label) {
 // backend strings).
 const PATTERNS = [
   [/^(.+?) cloning requires the reference transcript/, m => t("err.needTranscript", { engine: m[1] })],
-  [/^(.+?) requires a reference audio/, m => t("err.needRef", { engine: m[1] })],
+  [/(\S+) requires a reference audio/, m => t("err.needRef", { engine: m[1] })],
   [/^Quite short \(([\d.]+) s\)/, m => t("warn.short", { n: m[1] })],
   [/^Quite long \((\d+) s\)/, m => t("warn.long", { n: m[1] })],
   [/^Low sample rate \((\d+) Hz\)/, m => t("warn.lowSr", { n: m[1] })],
