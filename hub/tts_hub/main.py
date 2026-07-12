@@ -22,6 +22,19 @@ logging.basicConfig(level=logging.INFO,
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 
+class NoCacheStaticFiles(StaticFiles):
+    """StaticFiles that forces ETag revalidation on every request.
+
+    Without Cache-Control, browsers (Safari especially) apply heuristic
+    freshness from Last-Modified and keep serving stale JS modules after a
+    deploy. no-cache still allows 304s, so LAN reloads stay cheap.
+    """
+    def file_response(self, *args, **kwargs):
+        resp = super().file_response(*args, **kwargs)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+
 def create_app() -> FastAPI:
     cfg = C.load_config()
     events = Broadcaster()
@@ -49,7 +62,7 @@ def create_app() -> FastAPI:
     app.include_router(build_router(app.state))
     # No GZip middleware: SSE streams must never pass through gzip (Safari
     # buffers compressed streams), and audio goes out via FileResponse.
-    app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="webui")
+    app.mount("/", NoCacheStaticFiles(directory=STATIC_DIR, html=True), name="webui")
     return app
 
 
