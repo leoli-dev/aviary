@@ -1,13 +1,13 @@
 // Global state (signals) + the single /api/events SSE client.
 import { signal } from "./h.js";
 import { api } from "./api.js";
+export { fmtDur } from "./format.js";
 
 export const engines = signal([]);          // snapshots incl. capabilities
 export const jobs = signal({});             // job_id -> snapshot
 export const voices = signal([]);
 export const route = signal(location.hash.slice(1).split("?")[0] || "engines");
 export const theme = signal(localStorage.getItem("aviary-theme") || "system");
-export const sseState = signal("connecting");
 export const toasts = signal([]);
 export const dialog = signal(null);         // {type:'confirm'|'upload'|'help'|'saveVoice', ...}
 
@@ -65,7 +65,6 @@ export function connectSSE() {
     const j = {};
     for (const job of d.jobs) j[job.id] = job;
     jobs.value = { ...jobs.value, ...j };
-    sseState.value = "open";
   });
   es.addEventListener("engine", (ev) => upsertEngine(JSON.parse(ev.data)));
   es.addEventListener("engine_removed", (ev) => {
@@ -77,7 +76,7 @@ export function connectSSE() {
     jobs.value = { ...jobs.value, [j.id]: j };
   });
   es.addEventListener("voices_changed", refreshVoices);
-  es.onerror = () => { sseState.value = "reconnecting"; };
+  es.onerror = () => {};
   return es;
 }
 
@@ -91,11 +90,6 @@ export const fmtUp = (sec) => {
   if (min < 1) return "<1 m";
   if (min < 60) return min + " m";
   return Math.floor(min / 60) + " h " + (min % 60) + " m";
-};
-
-export const fmtDur = (s) => {
-  if (s == null) return "—";
-  return Math.floor(s / 60) + ":" + String(Math.round(s % 60)).padStart(2, "0");
 };
 
 // label is an i18n key — render with t(st.label).

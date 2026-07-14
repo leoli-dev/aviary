@@ -60,7 +60,8 @@ model card。商用前请自查上游协议。
 - PATH 上有 `ffmpeg`(`brew install ffmpeg`)——mp3 编码 + 上传归一化
 - 各引擎的额外依赖只在你用到它时装一次:MeloTTS 需要
   `brew install mecab`;GPT-SoVITS 需要 `brew install cmake`(每个引擎的
-  `engine.toml` 里 `[install]` 段有提示)
+  `engine.toml` 里 `[install]` 段有要求；Aviary 会在首次 `uv sync` 前检查，
+  并明确打印缺失依赖的安装命令)
 
 ## 安装
 
@@ -176,7 +177,7 @@ autostart = false
 idle_unload_min = 30            # 0 = 常驻
 
 [install]                        # 可选,首次启动的一次性步骤
-brew = ["cmake"]                 # 提示(需要你自己确认已装)
+brew = ["cmake"]                 # 首次 uv sync 前自动预检
 post = ["python -m something_download"]   # 在新 venv 里执行
 ```
 

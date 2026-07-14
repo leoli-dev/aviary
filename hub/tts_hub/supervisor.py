@@ -16,6 +16,7 @@ import hashlib
 import json
 import logging
 import os
+import shutil
 import signal
 import time
 from collections import deque
@@ -32,6 +33,11 @@ log = logging.getLogger("hub.supervisor")
 HEALTH_TIMEOUT_S = 900   # model load can take minutes on first download
 LOG_RING = 400
 CAPS_CACHE_SCHEMA = 1
+
+
+def missing_brew_dependencies(dependencies: list) -> list[str]:
+    """Return manifest-declared executables absent from PATH."""
+    return [str(dep) for dep in dependencies if not shutil.which(str(dep))]
 
 
 class EngineProc:
@@ -129,7 +135,6 @@ class EngineProc:
             "autostart": self.m.autostart,
             "idle_unload_min": self.m.idle_unload_min,
             "enabled": self.m.enabled,
-            "has_caps": self.capabilities is not None,
         }
         if with_caps:
             d["capabilities"] = self.capabilities
@@ -191,6 +196,11 @@ class EngineProc:
     async def _start_inner(self):
         m = self.m
         if not (m.dir / ".venv").exists():
+            missing = missing_brew_dependencies(m.install_brew)
+            if missing:
+                command = "brew install " + " ".join(missing)
+                self._log_line(f"[hub] missing system dependencies: {', '.join(missing)}")
+                raise RuntimeError(f"missing system dependency; run: {command}")
             self._set_status("installing")
             self._log_line(f"[hub] uv sync (python {m.python}) ...")
             sync = await asyncio.create_subprocess_exec(
@@ -228,7 +238,10 @@ class EngineProc:
             cwd=m.dir, env=env, start_new_session=True,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
         self.started_at = time.time()
-        (self.cfg.data_path / "run" / f"{m.id}.pid").write_text(str(self.proc.pid))
+        pid_doc = {"pid": self.proc.pid, "engine_id": m.id}
+        with contextlib.suppress(psutil.Error):
+            pid_doc["create_time"] = psutil.Process(self.proc.pid).create_time()
+        (self.cfg.data_path / "run" / f"{m.id}.pid").write_text(json.dumps(pid_doc))
         self._tasks = [asyncio.create_task(self._pump_logs()),
                        asyncio.create_task(self._await_ready()),
                        asyncio.create_task(self._watch_exit())]
@@ -256,17 +269,27 @@ class EngineProc:
 
     async def ensure_ready(self) -> None:
         """Start the worker if needed and wait until its capabilities are live."""
-        if self.status != "ready":
-            await self.start()
         deadline = time.time() + HEALTH_TIMEOUT_S
-        while self.status in ("installing", "starting") and time.time() < deadline:
+        attempted_start = False
+        while time.time() < deadline:
+            if self.status == "ready":
+                return
+            if self.status == "error" and attempted_start:
+                raise RuntimeError(self.error or f"engine {self.m.id} failed to start")
+            if self.status in ("stopped", "error"):
+                await self.start()
+                attempted_start = True
+                if self.status == "error":
+                    raise RuntimeError(self.error or f"engine {self.m.id} failed to start")
+            # A request arriving during idle unload must wait for the process
+            # group to exit, then start it again on the next loop iteration.
             await asyncio.sleep(0.25)
-        if self.status != "ready":
-            raise RuntimeError(self.error or f"engine {self.m.id} failed to start ({self.status})")
+        raise RuntimeError(self.error or f"engine {self.m.id} failed to start ({self.status})")
 
     async def _watch_exit(self):
         assert self.proc
         code = await self.proc.wait()
+        (self.cfg.data_path / "run" / f"{self.m.id}.pid").unlink(missing_ok=True)
         if self.status in ("starting", "ready"):
             self._log_line(f"[hub] worker exited unexpectedly (code {code})")
             self.proc = None
@@ -353,12 +376,34 @@ class Supervisor:
     def cleanup_orphans(self):
         run_dir = self.cfg.data_path / "run"
         for pf in run_dir.glob("*.pid"):
-            with contextlib.suppress(ValueError, ProcessLookupError,
-                                     PermissionError, OSError):
-                pid = int(pf.read_text().strip())
-                if psutil.pid_exists(pid):
-                    log.warning("killing orphan worker pgid %s (%s)", pid, pf.stem)
+            try:
+                raw = json.loads(pf.read_text())
+                if not isinstance(raw, dict):
+                    raise ValueError("pid metadata is not an object")
+                pid = int(raw["pid"])
+                create_time = float(raw["create_time"])
+                engine_id = str(raw["engine_id"])
+            except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError):
+                # Legacy pid-only files cannot prove process identity and are
+                # therefore never killed solely from a recycled PID.
+                log.warning("discarding unverifiable stale pid file %s", pf)
+                pf.unlink(missing_ok=True)
+                continue
+            try:
+                proc = psutil.Process(pid)
+                expected = self.engines.get(engine_id)
+                cmdline = " ".join(proc.cmdline())
+                is_worker = "tts_hub_sdk.run" in cmdline
+                is_expected_cwd = expected and Path(proc.cwd()).resolve() == expected.m.dir.resolve()
+                is_same_process = abs(proc.create_time() - create_time) < 0.01
+                is_group_leader = os.getpgid(pid) == pid
+                if is_worker and is_expected_cwd and is_same_process and is_group_leader:
+                    log.warning("killing orphan worker pgid %s (%s)", pid, engine_id)
                     os.killpg(pid, signal.SIGKILL)
+                else:
+                    log.warning("refusing to kill unverified pid %s from %s", pid, pf)
+            except (psutil.Error, ProcessLookupError, PermissionError, OSError):
+                pass
             pf.unlink(missing_ok=True)
 
     async def startup(self):

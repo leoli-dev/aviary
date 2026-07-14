@@ -225,18 +225,6 @@
             "contentMediaType": "application/octet-stream",
             "title": "Reference Audio"
           },
-          "prompt_audio": {
-            "anyOf": [
-              {
-                "type": "string",
-                "contentMediaType": "application/octet-stream"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Prompt Audio"
-          },
           "prompt_text": {
             "anyOf": [
               {

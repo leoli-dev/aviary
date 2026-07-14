@@ -5,6 +5,7 @@ import { engines, jobs, voices, toast, confirmDialog, dialog, fmtGB, fmtUp, STAT
          openConfigFor, activeJobList, go } from "../store.js";
 import { IcRescan, IcHelp, IcLogs, IcSliders, IcWarn, IcStart, IcStop, IcStudio, IcInfo } from "../icons.js";
 import { modesOf, ResultCard } from "./studio.js";
+import { envText, mergeEngineOverride } from "../engine-config.js";
 
 function LogDrawer({ engineId }) {
   const [lines, setLines] = useState([]);
@@ -38,33 +39,29 @@ function ConfigPanel({ e, onClose }) {
   const [auto, setAuto] = useState(e.autostart);
   const [env, setEnv] = useState("");
   const [loaded, setLoaded] = useState(false);
+  const initialOverride = useRef(null);
 
   useEffect(() => {
+    setLoaded(false);
     api.get("/api/config").then(cfg => {
       const o = (cfg.engines || {})[e.id] || {};
-      if (o.port != null) setPort(String(o.port));
-      if (o.idle_unload_min != null) setIdle(String(o.idle_unload_min));
-      if (o.autostart != null) setAuto(o.autostart);
-      if (o.env) setEnv(Object.entries(o.env).map(([k, v]) => `${k}=${v}`).join("\n"));
+      initialOverride.current = { ...o };
+      setPort(o.port != null ? String(o.port) : "");
+      setIdle(String(o.idle_unload_min ?? e.idle_unload_min));
+      setAuto(o.autostart ?? e.autostart);
+      setEnv(envText(o.env));
       setLoaded(true);
     });
   }, [e.id]);
 
   const save = async () => {
+    if (!loaded) return;
     const cfg = await api.get("/api/config");
     const eng = { ...(cfg.engines || {}) };
-    const over = {};
-    if (port !== "" && Number(port) !== e.port) over.port = Number(port);
-    if (Number(idle) !== e.idle_unload_min) over.idle_unload_min = Number(idle);
-    if (auto !== e.autostart) over.autostart = auto;
-    const envObj = {};
-    for (const line of env.split("\n")) {
-      const i = line.indexOf("=");
-      if (i > 0) envObj[line.slice(0, i).trim()] = line.slice(i + 1).trim();
-    }
-    if (Object.keys(envObj).length) over.env = envObj;
-    if (eng[e.id]?.enabled === false) over.enabled = false;
-    if (Object.keys(over).length) eng[e.id] = over; else delete eng[e.id];
+    const over = mergeEngineOverride(
+      eng[e.id], initialOverride.current,
+      { port, idle, auto, env }, e);
+    if (over) eng[e.id] = over; else delete eng[e.id];
     await api.put("/api/config", { engines: eng });
     await api.post("/api/engines/rescan");
     toast(t(e.status === "ready" ? "cfg.savedRestart" : "cfg.saved"));
@@ -111,7 +108,7 @@ function ConfigPanel({ e, onClose }) {
                 value=${env} onInput=${ev => setEnv(ev.target.value)}></textarea>
     </div>
     <div style="display:flex; gap:10px; align-items:center;">
-      <button class="btn btn-primary" style="min-height:40px" onClick=${save}>${t("cfg.save")}</button>
+      <button class="btn btn-primary" style="min-height:40px" disabled=${!loaded} onClick=${save}>${t("cfg.save")}</button>
       <div style="flex:1"></div>
       <button class="btn btn-ghost" style="color:var(--color-accent-700); min-height:40px" onClick=${disable}>
         ${t("cfg.disable")}

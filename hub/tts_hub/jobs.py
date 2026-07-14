@@ -11,6 +11,7 @@ import contextlib
 import datetime
 import json
 import logging
+import os
 import re
 import time
 import uuid
@@ -25,25 +26,29 @@ from .supervisor import EngineProc, Supervisor
 
 log = logging.getLogger("hub.jobs")
 
-SENT_SPLIT = re.compile(r"(?<=[。!?!?;;.])\s*|\n+")
+SENT_SPLIT = re.compile(r"(?<=[。！？!?；;.])\s+|\n+")
 
 
 def chunk_text(text: str, max_chars: int) -> list[str]:
     text = text.strip()
     if max_chars <= 0 or len(text) <= max_chars:
         return [text]
-    sentences = [s for s in SENT_SPLIT.split(text) if s and s.strip()]
+    sentences = [s.strip() for s in SENT_SPLIT.split(text) if s and s.strip()]
     chunks: list[str] = []
     cur = ""
     for s in sentences:
         while len(s) > max_chars:  # single monster sentence: hard cut
-            chunks.append((cur + s[:max_chars]).strip())
-            s, cur = s[max_chars:], ""
-        if len(cur) + len(s) > max_chars and cur:
+            if cur:
+                chunks.append(cur)
+                cur = ""
+            chunks.append(s[:max_chars])
+            s = s[max_chars:]
+        candidate = f"{cur} {s}" if cur else s
+        if len(candidate) > max_chars and cur:
             chunks.append(cur.strip())
             cur = s
         else:
-            cur += s
+            cur = candidate
     if cur.strip():
         chunks.append(cur.strip())
     return chunks or [text[:max_chars]]
@@ -90,6 +95,7 @@ class JobManager:
         self.audio_dir = data_dir / "audio"
         self.voices_dir = data_dir / "voices"
         self.jobs: dict[str, Job] = {}
+        self._maintenance_task: asyncio.Task | None = None
 
     def _publish(self, job: Job):
         self.events.publish("job", job.snapshot())
@@ -124,6 +130,16 @@ class JobManager:
         return eng
 
     async def _run(self, job: Job):
+        artifacts: set[Path] = set()
+        committed = False
+
+        def cleanup_artifacts():
+            if committed:
+                return
+            for path in artifacts:
+                with contextlib.suppress(OSError):
+                    path.unlink()
+
         try:
             eng = await self._ensure_ready(job)
             caps = eng.capabilities or {}
@@ -178,12 +194,25 @@ class JobManager:
             self.events.publish("engine", eng.snapshot())
 
             wav_path = self.audio_dir / f"{job.id}.wav"
-            size = A.write_wav(wav_path, wav, sr)
+            wav_tmp = self.audio_dir / f".{job.id}.tmp.wav"
+            artifacts.add(wav_tmp)
+            size = A.write_wav(wav_tmp, wav, sr)
             path = wav_path
             if job.format == "mp3":
-                path = self.audio_dir / f"{job.id}.mp3"
-                size = A.wav_to_mp3_file(wav_path, path)
-                wav_path.unlink(missing_ok=True)
+                mp3_path = self.audio_dir / f"{job.id}.mp3"
+                mp3_tmp = self.audio_dir / f".{job.id}.tmp.mp3"
+                artifacts.add(mp3_tmp)
+                size = A.wav_to_mp3_file(wav_tmp, mp3_tmp)
+                wav_tmp.unlink(missing_ok=True)
+                artifacts.discard(wav_tmp)
+                os.replace(mp3_tmp, mp3_path)
+                artifacts.discard(mp3_tmp)
+                artifacts.add(mp3_path)
+                path = mp3_path
+            else:
+                os.replace(wav_tmp, wav_path)
+                artifacts.discard(wav_tmp)
+                artifacts.add(wav_path)
 
             self.db.execute(
                 "INSERT INTO history (id, created_at, engine, text, voice_mode,"
@@ -194,13 +223,16 @@ class JobManager:
                  str(job.params.get("voice") or ""), job.voice_id,
                  json.dumps(job.params, ensure_ascii=False), job.format,
                  job.duration, job.rtf, sr, str(path), size))
+            committed = True
             job.status = "done"
             self._publish(job)
             log.info("job %s done: %.1fs audio, rtf=%s", job.id, job.duration, job.rtf)
         except asyncio.CancelledError:
+            cleanup_artifacts()
             job.status = "cancelled"
             self._publish(job)
         except Exception as exc:
+            cleanup_artifacts()
             log.exception("job %s failed", job.id)
             job.status = "error"
             job.error = str(exc)[:500]
@@ -209,3 +241,52 @@ class JobManager:
     def active_snapshots(self) -> list[dict]:
         return [j.snapshot() for j in self.jobs.values()
                 if j.status in ("queued", "starting_engine", "running")]
+
+    def prune_history(self, retention_days: int) -> int:
+        """Delete expired generated audio and its history rows.
+
+        Retention intentionally applies to generated history only, never to
+        the separately managed reference-voice library.  Stored paths are
+        treated as untrusted before unlinking so a corrupted database row
+        cannot delete an arbitrary file.
+        """
+        if retention_days <= 0:
+            return 0
+        cutoff = (datetime.datetime.now(datetime.UTC)
+                  - datetime.timedelta(days=retention_days)).isoformat(timespec="seconds")
+        rows = self.db.query("SELECT id, path FROM history WHERE created_at < ?", (cutoff,))
+        root = self.audio_dir.resolve()
+        removed = 0
+        for row in rows:
+            path = Path(row["path"])
+            try:
+                owned = path.resolve().is_relative_to(root)
+            except OSError:
+                owned = False
+            if owned:
+                with contextlib.suppress(OSError):
+                    path.unlink()
+            else:
+                log.warning("retention refused to unlink history %s outside audio dir: %s",
+                            row["id"], path)
+            self.db.execute("DELETE FROM history WHERE id=?", (row["id"],))
+            removed += 1
+        if removed:
+            log.info("pruned %d history item(s) older than %d day(s)", removed, retention_days)
+        return removed
+
+    async def startup(self, cfg):
+        self.prune_history(cfg.retention_days)
+        self._maintenance_task = asyncio.create_task(self._maintenance_loop(cfg))
+
+    async def shutdown(self):
+        if self._maintenance_task:
+            self._maintenance_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._maintenance_task
+            self._maintenance_task = None
+
+    async def _maintenance_loop(self, cfg):
+        while True:
+            await asyncio.sleep(24 * 60 * 60)
+            self.prune_history(cfg.retention_days)

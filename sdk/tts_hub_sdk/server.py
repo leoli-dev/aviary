@@ -179,7 +179,6 @@ def build_app(engine, *, name: str | None = None,
         text: str = Form(...),
         response_format: str = Form("wav"),
         reference_audio: UploadFile = File(...),
-        prompt_audio: Optional[UploadFile] = File(None),
         prompt_text: Optional[str] = Form(None),
     ):
         if not text.strip():

@@ -136,15 +136,22 @@ export function Studio() {
   const caps = engine?.capabilities || null;
   const modes = useMemo(() => modesOf(caps), [caps]);
   const cloneOnly = modes.length === 1 && modes[0] === "clone";
-  const activeMode = mode && (modes.includes(mode) || mode === "default") ? mode
+  const activeMode = mode && modes.includes(mode) ? mode
     : (cloneOnly ? "clone" : (modes[0] || "default"));
 
   useEffect(() => {
     if (!engine) return;
-    setValues(defaultsOf(caps?.params));
+    setValues({});
     setMode(cloneOnly ? "clone" : null);
-    if (caps?.voices?.length) setPresetVoice(caps.voices[0].id);
-  }, [sel, !!caps]);
+    setPresetVoice("");
+  }, [sel]);
+
+  useEffect(() => {
+    if (!engine) return;
+    setValues(prev => ({ ...defaultsOf(caps?.params), ...prev }));
+    if (caps?.voices?.length)
+      setPresetVoice(prev => prev || caps.voices[0].id);
+  }, [sel, caps]);
 
   const selVoice = voices.value.find(v => v.id === voiceId);
   const targets = compare ? compareSel : (sel ? [sel] : []);

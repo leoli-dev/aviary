@@ -4,6 +4,7 @@ import { t, tBackend } from "../i18n.js";
 import { voices, refreshVoices, toast, dialog, confirmDialog, go, studioPreset } from "../store.js";
 import * as player from "../player.js";
 import { IcUpload, IcTrash, IcWarn, IcPlay, IcPause } from "../icons.js";
+import { deleteVoice } from "../voice-actions.js";
 
 export function Voices() {
   useEffect(() => { refreshVoices(); }, []);
@@ -13,12 +14,14 @@ export function Voices() {
     t("voices.deleteTitle", { name: v.name }),
     t("voices.deleteBody"),
     t("common.delete"),
-    async () => {
-      try { await api.del(`/api/voices/${v.id}`); await refreshVoices(); }
-      catch (err) { toast(err.message); }
-      dialog.value = null;
-      toast(t("voices.deletedToast", { name: v.name }));
-    });
+    () => deleteVoice({
+      api, refreshVoices,
+      closeDialog: () => { dialog.value = null; },
+      toast: result => result.kind === "success"
+        ? toast(t("voices.deletedToast", { name: v.name }))
+        : toast(result.error.message),
+      voice: v,
+    }));
 
   const useIt = (v) => {
     studioPreset.value = { engine: null, voice_id: v.id };

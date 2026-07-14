@@ -65,7 +65,8 @@ its model card. Check the upstream license before commercial use.
 - `ffmpeg` on PATH (`brew install ffmpeg`) — mp3 encode + upload normalizing
 - Per-engine extras, installed once and only if you use that engine:
   MeloTTS wants `brew install mecab`; GPT-SoVITS wants `brew install cmake`
-  (each engine's `engine.toml` lists its own `[install]` hints)
+  (each engine's `engine.toml` lists its own `[install]` requirements; Aviary
+  checks them before its first `uv sync` and prints the exact missing command)
 
 ## Setup
 
@@ -187,7 +188,7 @@ autostart = false
 idle_unload_min = 30            # 0 = stay resident
 
 [install]                        # optional one-time steps on first start
-brew = ["cmake"]                 # hints (checked by you)
+brew = ["cmake"]                 # preflighted before the first uv sync
 post = ["python -m something_download"]   # run inside the fresh venv
 ```
 

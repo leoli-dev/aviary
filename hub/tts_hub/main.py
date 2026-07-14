@@ -45,7 +45,9 @@ def create_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         await sup.startup()
+        await jobs.startup(cfg)
         yield
+        await jobs.shutdown()
         await sup.shutdown()
 
     app = FastAPI(title="Aviary hub", version="0.1.0", lifespan=lifespan)

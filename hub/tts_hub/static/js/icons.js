@@ -37,18 +37,3 @@ export const IcStart = ({ size = 14 }) => html`
   <svg width=${size} height=${size} viewBox="0 0 24 24" fill="currentColor" stroke="currentColor"
        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
     <polygon points="6 3 20 12 6 21 6 3"></polygon></svg>`;
-
-export const BirdMark = ({ size = 26 }) => html`
-  <svg width=${size} height=${size} viewBox="0 0 32 32">
-    <g fill="none" stroke="#fff2eb" stroke-width="2.6" stroke-linecap="round"
-       stroke-linejoin="round" transform="matrix(1 0 0 1.1 0 0.2)">
-      <g transform="translate(1.5 3.8) scale(1.05)" stroke-width="2.48">
-        <path d="M13 5.5h.01"></path>
-        <path d="M2.8 14.5H9.5a6.3 6.3 0 0 0 6.3-6.3v-2.4a3.2 3.2 0 0 0-5.8-1.8L1.6 16.2"></path>
-        <path d="M8 14.8v2.7"></path><path d="M11.2 14.6v2.9"></path>
-      </g>
-      <path d="M21 11.9a3 3 0 0 1 0 4.8"></path>
-      <path d="M23.6 9.9a5.9 5.9 0 0 1 0 8.8"></path>
-      <path d="M26.2 7.8a8.6 8.6 0 0 1 0 13"></path>
-    </g>
-  </svg>`;

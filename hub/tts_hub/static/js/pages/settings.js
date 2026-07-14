@@ -16,8 +16,9 @@ export function Settings() {
 
   const saveGlobal = async () => {
     try {
-      await api.put("/api/config", { hub: cfg.hub });
-      toast(t("settings.savedGlobal"));
+      const result = await api.put("/api/config", { hub: cfg.hub });
+      toast(t(result.restart_required_fields?.length
+        ? "settings.savedGlobalRestart" : "settings.savedGlobal"));
     } catch (err) { toast(err.message); }
   };
 
@@ -77,7 +78,12 @@ export function Settings() {
             <input class="input mono" type="number" value=${cfg.hub.max_upload_mb}
                    onInput=${ev => setCfg({ ...cfg, hub: { ...cfg.hub, max_upload_mb: Number(ev.target.value) } })} />
           </div>
+          <div class="field"><label>${t("settings.historyRetention")}</label>
+            <input class="input mono" type="number" min="0" value=${cfg.hub.retention_days}
+                   onInput=${ev => setCfg({ ...cfg, hub: { ...cfg.hub, retention_days: Number(ev.target.value) } })} />
+          </div>
         </div>
+        <div style="font-size:12px; color:var(--color-neutral-600)">${t("settings.historyRetentionNote")}</div>
         <div><button class="btn btn-primary" style="min-height:40px" onClick=${saveGlobal}>${t("common.save")}</button></div>
       </div>`}
 

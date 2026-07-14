@@ -11,9 +11,11 @@ spoken by audio-book-maker's MossTTSProvider.
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
 import logging
 import os
+import tempfile
 from pathlib import Path
 from typing import Optional
 
@@ -139,7 +141,6 @@ async def api_generate(
     ref_path = None
     up = audio or reference_audio
     if up is not None:
-        import hashlib, tempfile
         data = await up.read()
         d = hashlib.sha256(data).hexdigest()[:16]
         ref_path = os.path.join(tempfile.gettempdir(), f"moss-dialect-{d}.wav")

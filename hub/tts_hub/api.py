@@ -193,35 +193,50 @@ def build_router(app_state) -> APIRouter:
     async def voices_list():
         return db.query("SELECT * FROM voices ORDER BY created_at DESC")
 
+    async def _read_upload_limited(file: UploadFile) -> bytes | None:
+        limit = cfg.max_upload_mb * 1024 * 1024
+        data = bytearray()
+        while chunk := await file.read(1024 * 1024):
+            data.extend(chunk)
+            if len(data) > limit:
+                return None
+        return bytes(data)
+
+    def _normalize_voice(data: bytes, out: Path) -> dict:
+        from .audio import normalize_upload
+        try:
+            return normalize_upload(data, out)
+        except RuntimeError:
+            out.unlink(missing_ok=True)
+            raise
+
     @r.post("/voices", status_code=201)
-    async def voice_upload(request: Request,
-                           file: UploadFile = File(...),
+    async def voice_upload(file: UploadFile = File(...),
                            name: str = Form(...),
-                           transcript: Optional[str] = Form(None),
-                           language: Optional[str] = Form(None)):
-        clen = int(request.headers.get("content-length") or 0)
-        if clen > cfg.max_upload_mb * 1024 * 1024:
+                           transcript: Optional[str] = Form(None)):
+        data = await _read_upload_limited(file)
+        if data is None:
             return PlainTextResponse(
                 f"upload too large (>{cfg.max_upload_mb}MB)", status_code=413)
-        data = await file.read()
         vid = uuid.uuid4().hex[:12]
         out = jobs.voices_dir / f"{vid}.wav"
         try:
-            from .audio import normalize_upload
-            meta = normalize_upload(data, out)
+            meta = _normalize_voice(data, out)
         except RuntimeError as exc:
-            out.unlink(missing_ok=True)
             return PlainTextResponse(f"cannot decode audio: {exc}", status_code=422)
         import json as _json
-        db.execute(
-            "INSERT INTO voices (id, created_at, name, transcript, language,"
-            " duration, sample_rate, path, size, warnings)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?)",
-            (vid, datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
-             name.strip() or vid, (transcript or "").strip() or None,
-             (language or "").strip() or None,
-             meta["duration"], meta["sample_rate"], str(out), meta["size"],
-             _json.dumps(meta["warnings"], ensure_ascii=False) if meta["warnings"] else None))
+        try:
+            db.execute(
+                "INSERT INTO voices (id, created_at, name, transcript,"
+                " duration, sample_rate, path, size, warnings)"
+                " VALUES (?,?,?,?,?,?,?,?,?)",
+                (vid, datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
+                 name.strip() or vid, (transcript or "").strip() or None,
+                 meta["duration"], meta["sample_rate"], str(out), meta["size"],
+                 _json.dumps(meta["warnings"], ensure_ascii=False) if meta["warnings"] else None))
+        except Exception:
+            out.unlink(missing_ok=True)
+            raise
         events.publish("voices_changed", {"id": vid})
         return {"voice_id": vid, **meta}
 
@@ -235,18 +250,23 @@ def build_router(app_state) -> APIRouter:
         import json as _json
         vid = uuid.uuid4().hex[:12]
         out = jobs.voices_dir / f"{vid}.wav"
-        from .audio import normalize_upload
-        meta = normalize_upload(Path(row["path"]).read_bytes(), out)
+        try:
+            meta = _normalize_voice(Path(row["path"]).read_bytes(), out)
+        except RuntimeError as exc:
+            return PlainTextResponse(f"cannot decode audio: {exc}", status_code=422)
         name = (body.get("name") or "").strip() or f"{row['engine']} take {item_id[:6]}"
         transcript = (body.get("transcript") or row["text"] or "").strip() or None
-        db.execute(
-            "INSERT INTO voices (id, created_at, name, transcript, language,"
-            " duration, sample_rate, path, size, warnings)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?)",
-            (vid, datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
-             name, transcript, None,
-             meta["duration"], meta["sample_rate"], str(out), meta["size"],
-             _json.dumps(meta["warnings"], ensure_ascii=False) if meta["warnings"] else None))
+        try:
+            db.execute(
+                "INSERT INTO voices (id, created_at, name, transcript,"
+                " duration, sample_rate, path, size, warnings)"
+                " VALUES (?,?,?,?,?,?,?,?,?)",
+                (vid, datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
+                 name, transcript, meta["duration"], meta["sample_rate"], str(out), meta["size"],
+                 _json.dumps(meta["warnings"], ensure_ascii=False) if meta["warnings"] else None))
+        except Exception:
+            out.unlink(missing_ok=True)
+            raise
         events.publish("voices_changed", {"id": vid})
         return {"voice_id": vid, **meta}
 
@@ -320,6 +340,7 @@ def build_router(app_state) -> APIRouter:
             cfg.engines = body["engines"]
         C.save_config(cfg)
         sup.rescan(C.scan_manifests(cfg))
-        return {"ok": True, "note": "hub host/port changes need a hub restart"}
+        restart_required = [k for k in ("host", "port", "data_dir") if k in hub]
+        return {"ok": True, "restart_required_fields": restart_required}
 
     return r
