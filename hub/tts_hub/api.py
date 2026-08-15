@@ -17,6 +17,25 @@ from .aio import spawn
 from .events import sse_dict
 
 
+def _whole_number(value) -> Optional[int]:
+    """A JSON value as an int, or None when it is not a whole number.
+
+    Bools and floats are refused rather than coerced: `true` is not 1 and
+    3.9 is not 3. Digit strings stay accepted because hand-written clients
+    send them and the WebUI's number inputs used to.
+    """
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.strip():
+        try:
+            return int(value.strip())
+        except ValueError:
+            return None
+    return None
+
+
 def build_router(app_state) -> APIRouter:
     r = APIRouter(prefix="/api")
     sup = app_state.supervisor
@@ -344,17 +363,19 @@ def build_router(app_state) -> APIRouter:
         # then fails to save would leave the hub disagreeing with its own file.
         parsed: dict = {}
         for k in ("host", "data_dir"):
-            if k in hub:
-                value = str(hub[k]).strip()
-                if not value:
-                    return PlainTextResponse(f"{k} must not be empty", status_code=422)
-                parsed[k] = value
+            if k not in hub:
+                continue
+            if not isinstance(hub[k], str):
+                return PlainTextResponse(f"{k} must be a string", status_code=422)
+            value = hub[k].strip()
+            if not value:
+                return PlainTextResponse(f"{k} must not be empty", status_code=422)
+            parsed[k] = value
         for k, (low, high) in C.HUB_INT_BOUNDS.items():
             if k not in hub:
                 continue
-            try:
-                value = int(hub[k])
-            except (TypeError, ValueError):
+            value = _whole_number(hub[k])
+            if value is None:
                 return PlainTextResponse(f"{k} must be a whole number", status_code=422)
             if not low <= value <= high:
                 return PlainTextResponse(

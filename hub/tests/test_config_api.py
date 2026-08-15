@@ -30,8 +30,14 @@ def client(tmp_path: Path, monkeypatch):
     ({"hub": {"port": 70000}}, "port must be between 1 and 65535"),
     ({"hub": {"retention_days": -1}}, "retention_days must be between 0 and 3650"),
     ({"hub": {"max_upload_mb": 0}}, "max_upload_mb must be between 1 and 2048"),
+    ({"hub": {"port": 3.9}}, "port must be a whole number"),
+    ({"hub": {"port": True}}, "port must be a whole number"),
+    ({"hub": {"retention_days": None}}, "retention_days must be a whole number"),
+    ({"hub": {"max_upload_mb": [50]}}, "max_upload_mb must be a whole number"),
     ({"hub": {"host": "   "}}, "host must not be empty"),
+    ({"hub": {"host": None}}, "host must be a string"),
     ({"hub": {"data_dir": ""}}, "data_dir must not be empty"),
+    ({"hub": {"data_dir": 7}}, "data_dir must be a string"),
     ({"hub": {}, "engines": "melotts"}, "engines must be an object"),
     ({"hub": "0.0.0.0"}, "hub must be an object"),
 ])
@@ -76,3 +82,10 @@ def test_boundary_values_are_accepted(client):
         "hub": {"port": 65535, "retention_days": 0, "max_upload_mb": 1}})
     assert response.status_code == 200
     assert "retention_days = 0" in client.config_path.read_text()
+
+
+def test_numbers_sent_as_strings_still_apply(client):
+    """Hand-written clients (and older WebUI inputs) send digit strings."""
+    response = client.put("/api/config", json={"hub": {"retention_days": " 30 "}})
+    assert response.status_code == 200
+    assert "retention_days = 30" in client.config_path.read_text()
