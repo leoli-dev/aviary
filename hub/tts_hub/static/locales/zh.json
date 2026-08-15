@@ -144,6 +144,8 @@
   "history.download": "下载",
   "history.loadIntoStudio": "载入工作台",
   "history.empty": "这个筛选下暂时没有内容。",
+  "history.loadMore": "再加载 {n} 条",
+  "history.loadingMore": "加载中…",
 
   "settings.title": "设置",
   "settings.tagline": "改动会直接写入 hub 的配置文件。",

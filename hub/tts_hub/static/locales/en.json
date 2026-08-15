@@ -144,6 +144,8 @@
   "history.download": "Download",
   "history.loadIntoStudio": "Load into Studio",
   "history.empty": "Nothing here for this filter yet.",
+  "history.loadMore": "Load {n} more",
+  "history.loadingMore": "Loading…",
 
   "settings.title": "Settings",
   "settings.tagline": "Changes are written straight to the hub's config file.",

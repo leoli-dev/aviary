@@ -144,6 +144,8 @@
   "history.download": "Télécharger",
   "history.loadIntoStudio": "Charger dans Studio",
   "history.empty": "Rien ici pour ce filtre pour l'instant.",
+  "history.loadMore": "Charger {n} de plus",
+  "history.loadingMore": "Chargement…",
 
   "settings.title": "Réglages",
   "settings.tagline": "Les changements sont écrits directement dans le fichier de configuration du hub.",

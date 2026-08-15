@@ -291,12 +291,17 @@ def build_router(app_state) -> APIRouter:
     # ---- history ------------------------------------------------------------
     @r.get("/history")
     async def history_list(limit: int = 50, offset: int = 0):
-        return db.query(
+        """One page of history plus the total, so clients can page through it."""
+        limit = max(1, min(int(limit), 200))
+        offset = max(0, int(offset))
+        items = db.query(
             "SELECT id, created_at, engine, substr(text,1,120) AS text_preview,"
             " length(text) AS text_len, voice_mode, voice, voice_id, params,"
             " format, duration, rtf, sample_rate, size"
             " FROM history ORDER BY created_at DESC LIMIT ? OFFSET ?",
             (limit, offset))
+        total = db.one("SELECT COUNT(*) AS n FROM history")["n"]
+        return {"items": items, "total": total, "offset": offset, "limit": limit}
 
     @r.get("/history/{item_id}")
     async def history_get(item_id: str):

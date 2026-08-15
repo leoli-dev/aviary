@@ -2,16 +2,41 @@ import { html, useState, useEffect } from "../h.js";
 import { api } from "../api.js";
 import { authUrl } from "../auth.js";
 import { withDownload } from "../urls.js";
+import { appendPage, mergeNewest, remaining } from "../history-data.js";
 import { t } from "../i18n.js";
 import { engines, jobs, toast, confirmDialog, dialog, studioPreset, fmtDur, go } from "../store.js";
 import * as player from "../player.js";
 import { IcDownload, IcLoad, IcTrash, IcPlay, IcPause } from "../icons.js";
 
+const PAGE = 100;
+
 export function History() {
   const [rows, setRows] = useState(null);
+  const [total, setTotal] = useState(0);
+  const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState("all");
-  const load = () => api.get("/api/history?limit=100").then(setRows)
-    .catch(err => toast(err.message));
+
+  const fetchPage = (offset) =>
+    api.get(`/api/history?limit=${PAGE}&offset=${offset}`);
+
+  const load = async () => {
+    try {
+      const page = await fetchPage(0);
+      setRows(cur => (cur === null ? page.items : mergeNewest(cur, page.items)));
+      setTotal(page.total);
+    } catch (err) { toast(err.message); }
+  };
+
+  const loadMore = async () => {
+    setBusy(true);
+    try {
+      const page = await fetchPage(rows.length);
+      setRows(cur => appendPage(cur, page.items));
+      setTotal(page.total);
+    } catch (err) { toast(err.message); }
+    finally { setBusy(false); }
+  };
+
   useEffect(() => { load(); }, []);
   useEffect(() => {
     const done = Object.values(jobs.value).filter(j => j.status === "done").length;
@@ -23,8 +48,11 @@ export function History() {
     t("history.deleteBody"),
     t("common.delete"),
     async () => {
-      try { await api.del(`/api/history/${r.id}`); load(); }
-      catch (err) { toast(err.message); }
+      try {
+        await api.del(`/api/history/${r.id}`);
+        setRows(cur => cur.filter(row => row.id !== r.id));
+        setTotal(n => Math.max(0, n - 1));
+      } catch (err) { toast(err.message); }
       dialog.value = null;
     });
 
@@ -39,6 +67,7 @@ export function History() {
   };
 
   if (rows === null) return html`<div class="page-head"><div class="lead"><h2>${t("history.title")}</h2></div></div>`;
+  const left = remaining(total, rows.length);
   const engineIds = [...new Set(rows.map(r => r.engine))];
   const shown = filter === "all" ? rows : rows.filter(r => r.engine === filter);
   const titleOf = id => engines.value.find(e => e.id === id)?.title || id;
@@ -102,6 +131,14 @@ export function History() {
         </div>`;
       })}
     </div>
+
+    ${left > 0 && html`
+      <div style="display:flex; justify-content:center; margin-top:14px">
+        <button class="btn btn-secondary" style="min-height:40px"
+                disabled=${busy} onClick=${loadMore}>
+          ${busy ? t("history.loadingMore") : t("history.loadMore", { n: left })}
+        </button>
+      </div>`}
 
     ${!shown.length && html`
       <div class="dashed-empty">${t("history.empty")}</div>`}
