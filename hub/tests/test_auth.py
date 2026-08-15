@@ -62,6 +62,12 @@ def test_the_webui_shell_loads_without_credentials(guarded_hub):
     assert guarded_hub.get("/").status_code == 200
 
 
+def test_only_the_api_prefix_is_gated(guarded_hub):
+    """A static file whose name merely starts with "api" is not an API call."""
+    served = guarded_hub.get("/apiary.html")
+    assert served.status_code != 401
+
+
 def test_config_never_echoes_the_token(guarded_hub):
     body = guarded_hub.get("/api/config", headers={"Authorization": f"Bearer {TOKEN}"})
     assert body.json()["auth_required"] is True

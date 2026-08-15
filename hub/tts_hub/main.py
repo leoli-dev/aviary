@@ -70,10 +70,11 @@ def create_app() -> FastAPI:
         ?token= query parameter is accepted as well. That puts the token in the
         access log of the very machine that already stores it in plaintext,
         which is a trade the single-user LAN threat model can make. Static WebUI
-        files stay open so the browser can load the page that asks for it.
+        files stay open so the browser can load the page that asks for it —
+        including any whose name happens to start with "api", hence the slash.
         """
         token = cfg.auth_token
-        if token and request.url.path.startswith("/api"):
+        if token and request.url.path.startswith("/api/"):
             header = request.headers.get("authorization", "")
             supplied = (header[7:].strip() if header[:7].lower() == "bearer "
                         else request.query_params.get("token", ""))
