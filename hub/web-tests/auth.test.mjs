@@ -49,6 +49,24 @@ test("a 401 opens the prompt once and replays the request with the new token", a
   assert.deepEqual(sent, [undefined, "Bearer late-token"]);
 });
 
+test("a wrong token re-opens the prompt instead of failing the request", async () => {
+  const sent = [];
+  const send = () => {
+    sent.push(authHeaders().Authorization);
+    return { status: sent.length < 3 ? 401 : 200 };
+  };
+
+  const inFlight = withAuthRetry(send);
+  await Promise.resolve();
+  submitToken("wrong");
+  await Promise.resolve();
+  await Promise.resolve();
+  submitToken("right");
+
+  assert.equal((await inFlight).status, 200);
+  assert.deepEqual(sent, [undefined, "Bearer wrong", "Bearer right"]);
+});
+
 test("a non-401 response never opens the prompt", async () => {
   let prompted = false;
   const stop = (await import("../tts_hub/static/js/auth.js"))

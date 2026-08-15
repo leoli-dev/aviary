@@ -58,14 +58,20 @@ export function submitToken(value) {
 }
 
 /**
- * Run a request, and on 401 ask for a token once and replay it.
+ * Run a request, asking for a token and replaying it on every 401.
  * `send` must build a fresh request each call so the new token is picked up.
+ *
+ * The loop repeats rather than giving up after one replay: a wrong token, or
+ * one rotated in config.toml mid-session, otherwise failed the call with an
+ * "unauthorized" toast and left the user with no way back but a page reload.
+ * It only ever waits on promptForToken(), so it is paced by the user.
  */
 export async function withAuthRetry(send) {
-  const response = await send();
-  if (response.status !== 401) return response;
-  await promptForToken();
-  return send();
+  for (;;) {
+    const response = await send();
+    if (response.status !== 401) return response;
+    await promptForToken();
+  }
 }
 
 /** Block startup until the hub answers something other than 401. */
