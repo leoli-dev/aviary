@@ -17,10 +17,12 @@ and uploads. Harmless for PyTorch engines.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import logging
 import os
 import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from typing import Optional
@@ -53,15 +55,44 @@ class InferenceRunner:
                 text, params, ref_audio=ref_audio, ref_text=ref_text))
 
 
+REF_CACHE_TTL_S = 7 * 24 * 3600
+
+
 def _cache_ref_audio(ref_dir: str, data: bytes, ext: str) -> str:
     """Persist reference-audio bytes to a stable temp path keyed by hash,
     so re-sending the same voice for every chunk of a book is free."""
     digest = hashlib.sha256(data).hexdigest()[:16]
     path = os.path.join(ref_dir, f"{digest}.{ext.lstrip('.') or 'wav'}")
-    if not os.path.exists(path):
+    if os.path.exists(path):
+        # Mark it as still in use so the next startup keeps it.
+        with contextlib.suppress(OSError):
+            os.utime(path, None)
+    else:
         with open(path, "wb") as f:
             f.write(data)
     return path
+
+
+def _prune_ref_cache(ref_dir: str, ttl: float = REF_CACHE_TTL_S) -> int:
+    """Drop reference clips untouched for `ttl` seconds.
+
+    The cache is content-addressed and never expires on its own, so without
+    this a worker leaves every voice it has ever cloned in the temp dir.
+    """
+    cutoff = time.time() - ttl
+    removed = 0
+    try:
+        entries = list(os.scandir(ref_dir))
+    except OSError:
+        return 0
+    for entry in entries:
+        try:
+            if entry.is_file() and entry.stat().st_mtime < cutoff:
+                os.unlink(entry.path)
+                removed += 1
+        except OSError:
+            continue    # vanished or not ours: never block startup over it
+    return removed
 
 
 def build_app(engine, *, name: str | None = None,
@@ -72,6 +103,9 @@ def build_app(engine, *, name: str | None = None,
     param_schema = initial_caps.get("params", [])
     ref_dir = os.path.join(tempfile.gettempdir(), f"tts-hub-refs-{name}")
     os.makedirs(ref_dir, exist_ok=True)
+    pruned = _prune_ref_cache(ref_dir)
+    if pruned:
+        log.info("dropped %d stale reference clip(s) from %s", pruned, ref_dir)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
