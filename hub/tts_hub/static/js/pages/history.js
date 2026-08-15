@@ -1,5 +1,7 @@
 import { html, useState, useEffect } from "../h.js";
 import { api } from "../api.js";
+import { authUrl } from "../auth.js";
+import { withDownload } from "../urls.js";
 import { t } from "../i18n.js";
 import { engines, jobs, toast, confirmDialog, dialog, studioPreset, fmtDur, go } from "../store.js";
 import * as player from "../player.js";
@@ -63,7 +65,7 @@ export function History() {
         return html`<div class="card elev-sm" style="padding:13px 18px; gap:8px" key=${r.id}>
           <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap">
             <button class="play-btn line" title=${t("common.playPause")}
-                    onClick=${() => player.toggle(key, `/api/history/${r.id}/audio`)}>
+                    onClick=${() => player.toggle(key, authUrl(`/api/history/${r.id}/audio`))}>
               ${isPlaying ? html`<${IcPause} size=${15} />` : html`<${IcPlay} size=${15} />`}
             </button>
             <div style="flex:1; min-width:180px">
@@ -78,7 +80,7 @@ export function History() {
             </div>
             <div style="display:flex; gap:7px">
               <a class="btn btn-secondary btn-icon" title=${t("history.download")}
-                 href="/api/history/${r.id}/audio?download=true"
+                 href="${withDownload(authUrl(`/api/history/${r.id}/audio`))}"
                  download="${r.engine}-${r.id}.${r.format}">
                 <${IcDownload} size=${14} />
               </a>

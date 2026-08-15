@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -60,6 +61,25 @@ def create_app() -> FastAPI:
     @app.exception_handler(KeyError)
     async def unknown_id(_, exc: KeyError):
         return PlainTextResponse(f"not found: {exc}", status_code=404)
+
+    @app.middleware("http")
+    async def require_token(request, call_next):
+        """Gate /api/* when config.toml sets an auth_token; no-op otherwise.
+
+        EventSource and <audio src> cannot send an Authorization header, so a
+        ?token= query parameter is accepted as well. That puts the token in the
+        access log of the very machine that already stores it in plaintext,
+        which is a trade the single-user LAN threat model can make. Static WebUI
+        files stay open so the browser can load the page that asks for it.
+        """
+        token = cfg.auth_token
+        if token and request.url.path.startswith("/api"):
+            header = request.headers.get("authorization", "")
+            supplied = (header[7:].strip() if header[:7].lower() == "bearer "
+                        else request.query_params.get("token", ""))
+            if not secrets.compare_digest(supplied, token):
+                return PlainTextResponse("unauthorized", status_code=401)
+        return await call_next(request)
 
     app.include_router(build_router(app.state))
     # No GZip middleware: SSE streams must never pass through gzip (Safari

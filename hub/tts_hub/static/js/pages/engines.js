@@ -1,5 +1,6 @@
 import { html, useState, useEffect, useRef } from "../h.js";
 import { api } from "../api.js";
+import { authUrl } from "../auth.js";
 import { t, tBackend } from "../i18n.js";
 import { engines, jobs, voices, toast, confirmDialog, dialog, fmtGB, fmtUp, STATUS,
          openConfigFor, activeJobList, go } from "../store.js";
@@ -11,7 +12,7 @@ function LogDrawer({ engineId }) {
   const [lines, setLines] = useState([]);
   const boxRef = useRef(null);
   useEffect(() => {
-    const es = new EventSource(`/api/engines/${engineId}/logs/stream`);
+    const es = new EventSource(authUrl(`/api/engines/${engineId}/logs/stream`));
     es.addEventListener("log_snapshot", ev => setLines(JSON.parse(ev.data).lines));
     es.addEventListener("log", ev =>
       setLines(prev => [...prev.slice(-399), JSON.parse(ev.data).line]));

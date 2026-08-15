@@ -1,6 +1,7 @@
 // Global state (signals) + the single /api/events SSE client.
 import { signal } from "./h.js";
 import { api } from "./api.js";
+import { authUrl, isPromptOpen, onPromptChange } from "./auth.js";
 export { fmtDur } from "./format.js";
 
 export const engines = signal([]);          // snapshots incl. capabilities
@@ -9,11 +10,14 @@ export const voices = signal([]);
 export const route = signal(location.hash.slice(1).split("?")[0] || "engines");
 export const theme = signal(localStorage.getItem("aviary-theme") || "system");
 export const toasts = signal([]);
+export const authPrompt = signal(isPromptOpen());  // access-token login gate
 export const dialog = signal(null);         // {type:'confirm'|'upload'|'help'|'saveVoice', ...}
 
 // Cross-page hand-offs.
 export const studioPreset = signal(null);   // {engine, text, params, voice_id}
 export const openConfigFor = signal(null);  // engine id whose config panel to open
+
+onPromptChange(open => { authPrompt.value = open; });
 
 window.addEventListener("hashchange", () => {
   route.value = location.hash.slice(1).split("?")[0] || "engines";
@@ -58,7 +62,7 @@ export async function refreshVoices() {
 }
 
 export function connectSSE() {
-  const es = new EventSource("/api/events");
+  const es = new EventSource(authUrl("/api/events"));
   es.addEventListener("snapshot", (ev) => {
     const d = JSON.parse(ev.data);
     engines.value = d.engines;

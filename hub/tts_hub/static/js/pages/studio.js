@@ -1,5 +1,7 @@
 import { html, useState, useEffect, useMemo } from "../h.js";
 import { api } from "../api.js";
+import { authUrl } from "../auth.js";
+import { withDownload } from "../urls.js";
 import { t, tLabel, tBackend } from "../i18n.js";
 import { engines, jobs, voices, toast, studioPreset, dialog, fmtDur, STATUS, go } from "../store.js";
 import * as player from "../player.js";
@@ -28,7 +30,7 @@ export function ResultCard({ jobId }) {
   const j = jobs.value[jobId];
   if (!j) return null;
   const eng = engines.value.find(e => e.id === j.engine);
-  const url = `/api/jobs/${jobId}/audio`;
+  const url = authUrl(`/api/jobs/${jobId}/audio`);
   const key = "result:" + jobId;
   const isPlaying = player.playing.value === key;
   const frac = isPlaying && player.dur.value ? player.pos.value / player.dur.value : 0;
@@ -93,7 +95,7 @@ export function ResultCard({ jobId }) {
     </div>
     <div style="display:flex; gap:8px; flex-wrap:wrap">
       <a class="btn btn-secondary" style="min-height:38px; font-size:12px"
-         href="${url}?download=true" download="${j.engine}-${jobId}.${j.format}">
+         href="${withDownload(url)}" download="${j.engine}-${jobId}.${j.format}">
         <${IcDownload} size=${13} /> ${j.engine}-${jobId.slice(0, 4)}.${j.format}
       </a>
       <button class="btn btn-ghost" style="min-height:38px; font-size:12px" onClick=${saveVoice}>

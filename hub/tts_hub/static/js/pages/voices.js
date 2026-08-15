@@ -1,5 +1,6 @@
 import { html, useEffect } from "../h.js";
 import { api } from "../api.js";
+import { authUrl } from "../auth.js";
 import { t, tBackend } from "../i18n.js";
 import { voices, refreshVoices, toast, dialog, confirmDialog, go, studioPreset } from "../store.js";
 import * as player from "../player.js";
@@ -48,7 +49,7 @@ export function Voices() {
         return html`<div class="card elev-sm" style="padding:15px 18px; gap:10px" key=${v.id}>
           <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap">
             <button class="play-btn alt" title=${t("common.playPause")}
-                    onClick=${() => player.toggle(key, `/api/voices/${v.id}/audio`)}>
+                    onClick=${() => player.toggle(key, authUrl(`/api/voices/${v.id}/audio`))}>
               ${isPlaying ? html`<${IcPause} size=${15} />` : html`<${IcPlay} size=${15} />`}
             </button>
             <div style="flex:1; min-width:150px">

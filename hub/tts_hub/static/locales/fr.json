@@ -202,5 +202,10 @@
   "warn.long": "Assez long ({n} s) — la plupart des moteurs n'utilisent que les ~10–30 premières secondes",
   "warn.lowSr": "Fréquence d'échantillonnage basse ({n} Hz) — la fidélité du clone peut en pâtir",
   "warn.clipping": "Écrêtage détecté",
-  "warn.quiet": "Volume très faible — quasi-silence"
+  "warn.quiet": "Volume très faible — quasi-silence",
+
+  "auth.title": "Jeton d'accès requis",
+  "auth.body": "Ce hub est protégé par un jeton d'accès. Collez-le une fois — ce navigateur s'en souviendra.",
+  "auth.placeholder": "Jeton d'accès",
+  "auth.cta": "Déverrouiller"
 }

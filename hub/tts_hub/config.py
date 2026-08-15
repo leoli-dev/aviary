@@ -29,6 +29,7 @@ class HubConfig:
     data_dir: str = "data"
     retention_days: int = 0          # history retention; 0 = keep forever
     max_upload_mb: int = 100
+    auth_token: str = ""             # empty = no authentication (default)
     engines: dict = dataclasses.field(default_factory=dict)  # per-engine overrides
 
     @property
@@ -48,6 +49,7 @@ def load_config() -> HubConfig:
         data_dir=hub.get("data_dir", "data"),
         retention_days=int(hub.get("retention_days", 0)),
         max_upload_mb=int(hub.get("max_upload_mb", 100)),
+        auth_token=str(hub.get("auth_token", "")).strip(),
         engines=raw.get("engines", {}),
     )
     for sub in ("audio", "voices", "logs", "run", "capabilities"):
@@ -64,6 +66,9 @@ CONFIG_HEADER = """\
 #   [hub]            hub-level settings
 #   [engines.<id>]   per-engine OVERRIDES on top of that engine's manifest
 #
+# Access control is off by default. Set [hub] auth_token = "<secret>" to make
+# every /api/* call require it; the WebUI then asks for it once per browser.
+#
 # Example overrides (any subset of keys):
 #   [engines.melotts]
 #   port = 5066
@@ -75,14 +80,16 @@ CONFIG_HEADER = """\
 
 
 def save_config(cfg: HubConfig) -> None:
-    doc = {
-        "hub": {
-            "host": cfg.host, "port": cfg.port, "data_dir": cfg.data_dir,
-            "retention_days": cfg.retention_days,
-            "max_upload_mb": cfg.max_upload_mb,
-        },
-        "engines": cfg.engines,
+    hub = {
+        "host": cfg.host, "port": cfg.port, "data_dir": cfg.data_dir,
+        "retention_days": cfg.retention_days,
+        "max_upload_mb": cfg.max_upload_mb,
     }
+    # Written back only when set, so saving from the Settings page can never
+    # silently drop an access token the WebUI never sees.
+    if cfg.auth_token:
+        hub["auth_token"] = cfg.auth_token
+    doc = {"hub": hub, "engines": cfg.engines}
     CONFIG_PATH.write_text(CONFIG_HEADER + tomli_w.dumps(doc))
 
 

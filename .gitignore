@@ -7,3 +7,6 @@ engines/*/vendor/
 engines/indextts/model/
 .playwright-mcp/
 .impeccable/
+node_modules/
+hub/test-results/
+hub/playwright-report/

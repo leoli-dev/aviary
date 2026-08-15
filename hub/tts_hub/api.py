@@ -321,10 +321,12 @@ def build_router(app_state) -> APIRouter:
     # ---- config ------------------------------------------------------------
     @r.get("/config")
     async def config_get():
+        # auth_token itself is never echoed — only whether it is in force.
         return {"hub": {"host": cfg.host, "port": cfg.port,
                         "data_dir": cfg.data_dir,
                         "retention_days": cfg.retention_days,
                         "max_upload_mb": cfg.max_upload_mb},
+                "auth_required": bool(cfg.auth_token),
                 "engines": cfg.engines}
 
     @r.put("/config")
@@ -353,6 +355,11 @@ def build_router(app_state) -> APIRouter:
                 return PlainTextResponse(
                     f"{k} must be between {low} and {high}", status_code=422)
             parsed[k] = value
+        if "auth_token" in hub:
+            # Rotating the secret over the API it protects is a lockout waiting
+            # to happen, and the WebUI is never shown the current value.
+            return PlainTextResponse(
+                "auth_token can only be changed in config.toml", status_code=422)
         engines_override = body.get("engines")
         if engines_override is not None and not isinstance(engines_override, dict):
             return PlainTextResponse("engines must be an object", status_code=422)
