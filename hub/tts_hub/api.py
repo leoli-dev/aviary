@@ -331,14 +331,36 @@ def build_router(app_state) -> APIRouter:
     async def config_put(request: Request):
         body = await request.json()
         hub = body.get("hub") or {}
+        if not isinstance(hub, dict):
+            return PlainTextResponse("hub must be an object", status_code=422)
+        # Validate everything before touching cfg: a half-applied config that
+        # then fails to save would leave the hub disagreeing with its own file.
+        parsed: dict = {}
         for k in ("host", "data_dir"):
             if k in hub:
-                setattr(cfg, k, str(hub[k]))
-        for k in ("port", "retention_days", "max_upload_mb"):
-            if k in hub:
-                setattr(cfg, k, int(hub[k]))
-        if isinstance(body.get("engines"), dict):
-            cfg.engines = body["engines"]
+                value = str(hub[k]).strip()
+                if not value:
+                    return PlainTextResponse(f"{k} must not be empty", status_code=422)
+                parsed[k] = value
+        for k, (low, high) in C.HUB_INT_BOUNDS.items():
+            if k not in hub:
+                continue
+            try:
+                value = int(hub[k])
+            except (TypeError, ValueError):
+                return PlainTextResponse(f"{k} must be a whole number", status_code=422)
+            if not low <= value <= high:
+                return PlainTextResponse(
+                    f"{k} must be between {low} and {high}", status_code=422)
+            parsed[k] = value
+        engines_override = body.get("engines")
+        if engines_override is not None and not isinstance(engines_override, dict):
+            return PlainTextResponse("engines must be an object", status_code=422)
+
+        for k, value in parsed.items():
+            setattr(cfg, k, value)
+        if isinstance(engines_override, dict):
+            cfg.engines = engines_override
         C.save_config(cfg)
         sup.rescan(C.scan_manifests(cfg))
         restart_required = [k for k in ("host", "port", "data_dir") if k in hub]

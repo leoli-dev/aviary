@@ -14,6 +14,14 @@ CONFIG_PATH = ROOT / "config.toml"
 ENGINES_DIR = ROOT / "engines"
 
 
+# Accepted ranges for the numeric hub settings the Settings page writes.
+HUB_INT_BOUNDS = {
+    "port": (1, 65535),
+    "retention_days": (0, 3650),
+    "max_upload_mb": (1, 2048),
+}
+
+
 @dataclasses.dataclass
 class HubConfig:
     host: str = "0.0.0.0"
