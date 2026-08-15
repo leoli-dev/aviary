@@ -1,4 +1,4 @@
-import { html, useState, useEffect } from "../h.js";
+import { html, useState, useEffect, useRef } from "../h.js";
 import { api } from "../api.js";
 import { authUrl } from "../auth.js";
 import { withDownload } from "../urls.js";
@@ -16,10 +16,17 @@ export function History() {
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState("all");
 
+  const paging = useRef(false);         // a Load more request is in flight
+  const refreshQueued = useRef(false);  // a job finished while it was
+
   const fetchPage = (offset) =>
     api.get(`/api/history?limit=${PAGE}&offset=${offset}`);
 
   const load = async () => {
+    // Merging a fresh first page mid-flight would insert rows above the
+    // offset the in-flight page was asked for, so that page comes back
+    // shifted and half of it is dropped as already-seen. Wait our turn.
+    if (paging.current) { refreshQueued.current = true; return; }
     try {
       const page = await fetchPage(0);
       setRows(cur => (cur === null ? page.items : mergeNewest(cur, page.items)));
@@ -28,13 +35,18 @@ export function History() {
   };
 
   const loadMore = async () => {
+    paging.current = true;
     setBusy(true);
     try {
       const page = await fetchPage(rows.length);
       setRows(cur => appendPage(cur, page.items));
       setTotal(page.total);
     } catch (err) { toast(err.message); }
-    finally { setBusy(false); }
+    finally {
+      paging.current = false;
+      setBusy(false);
+      if (refreshQueued.current) { refreshQueued.current = false; load(); }
+    }
   };
 
   useEffect(() => { load(); }, []);
