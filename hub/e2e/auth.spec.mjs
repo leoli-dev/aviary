@@ -10,11 +10,23 @@ test.describe("a hub with no access token", () => {
   test.afterAll(async () => { await hub.stop(); });
 
   test("loads straight into the WebUI", async ({ page }) => {
+    const problems = [];
+    page.on("console", msg => { if (msg.type() === "error") problems.push(msg.text()); });
+    page.on("pageerror", err => problems.push(String(err)));
+
     await page.goto(hub.baseURL);
     await expect(page.getByRole("heading", { name: "Engines" })).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     // The engine list arrives over SSE, proving the stream connected.
     await expect(page.getByText("Fake (test tones)")).toBeVisible();
+
+    // Every page shares the module graph, so visiting them all catches a
+    // broken import or a missing translation key.
+    for (const tab of ["Studio", "Voices", "History", "Settings"]) {
+      await page.getByRole("button", { name: tab }).first().click();
+      await expect(page.getByRole("heading", { name: tab })).toBeVisible();
+    }
+    expect(problems).toEqual([]);
   });
 });
 
