@@ -151,9 +151,12 @@ curl -X POST localhost:5077/clone \
 的真实参数表。改了适配器后重新生成:
 
 ```bash
-cd engines/<id> && uv run --no-sync python -m tts_hub_sdk.export_openapi \
-  "$(grep '^module' engine.toml | cut -d'"' -f2)" > ../../docs/api/<id>.openapi.json
+uv run --project hub python scripts/export_openapi.py           # 重新生成全部引擎文档
+uv run --project hub python scripts/export_openapi.py --check   # CI 执行的漂移检查
 ```
+
+适配器都是懒加载模型库,所以这条命令不需要任何引擎 venv。也可以在单个引擎
+目录里手动导出:`uv run --no-sync python -m tts_hub_sdk.export_openapi adapter:MyEngine`。
 
 有历史客户端的引擎还挂了方言路由——MOSS-TTS-Nano 保留上游的 multipart
 `POST /api/generate`(base64 JSON 响应),也包含在它的 OpenAPI 文档里。

@@ -161,9 +161,13 @@ schema as the `/capabilities` response example. Regenerate after changing
 an adapter:
 
 ```bash
-cd engines/<id> && uv run --no-sync python -m tts_hub_sdk.export_openapi \
-  "$(grep '^module' engine.toml | cut -d'"' -f2)" > ../../docs/api/<id>.openapi.json
+uv run --project hub python scripts/export_openapi.py           # rewrite every engine's doc
+uv run --project hub python scripts/export_openapi.py --check   # what CI enforces
 ```
+
+Adapters import their model libraries lazily, so this needs no engine venv.
+A single worker can still be exported by hand from its own directory with
+`uv run --no-sync python -m tts_hub_sdk.export_openapi adapter:MyEngine`.
 
 Engines with legacy clients also mount dialect routes — MOSS-TTS-Nano keeps
 the upstream multipart `POST /api/generate` (base64 JSON response), included

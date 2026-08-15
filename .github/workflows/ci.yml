@@ -1,0 +1,42 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  hub:
+    name: hub (ruff + pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install the fake engine venv
+        # Its only dependency is the local SDK, so the hub's integration test
+        # can spawn a real worker instead of skipping itself.
+        run: uv sync --python 3.12
+        working-directory: engines/fake
+      - name: Install the hub venv
+        run: uv sync --python 3.12 --group dev
+        working-directory: hub
+      - name: Lint
+        run: uv run ruff check ../hub ../sdk ../engines ../scripts --exclude ../engines/gpt_sovits/vendor
+        working-directory: hub
+      - name: Test
+        # Includes the docs/api drift guard (tests/test_openapi_export.py).
+        run: uv run pytest -q
+        working-directory: hub
+
+  webui:
+    name: webui (node)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm run test:web
+        working-directory: hub
