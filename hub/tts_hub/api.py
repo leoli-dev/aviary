@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from sse_starlette.sse import EventSourceResponse
 
 from . import config as C
+from .aio import spawn
 from .events import sse_dict
 
 
@@ -38,13 +39,13 @@ def build_router(app_state) -> APIRouter:
     @r.post("/engines/{engine_id}/start")
     async def engine_start(engine_id: str):
         eng = _engine_or_404(engine_id)
-        asyncio.create_task(eng.start())
+        spawn(eng.start(), name=f"start:{engine_id}")
         return {"ok": True}
 
     @r.post("/engines/{engine_id}/stop")
     async def engine_stop(engine_id: str):
         eng = _engine_or_404(engine_id)
-        asyncio.create_task(eng.stop())
+        spawn(eng.stop(), name=f"stop:{engine_id}")
         return {"ok": True}
 
     @r.post("/engines/{engine_id}/restart")
@@ -54,7 +55,7 @@ def build_router(app_state) -> APIRouter:
         async def _restart():
             await eng.stop()
             await eng.start()
-        asyncio.create_task(_restart())
+        spawn(_restart(), name=f"restart:{engine_id}")
         return {"ok": True}
 
     @r.get("/engines/{engine_id}/logs")
