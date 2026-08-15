@@ -93,7 +93,21 @@ Hugging Face 下载。每个引擎首次需要几分钟,仅此一次。
 
 默认 `config.toml` 绑定 `0.0.0.0`,局域网内其他设备(比如你的 iPhone)
 可直接打开 `http://<mac主机名>:5050`——WebUI 自适应且可作为 PWA 安装。
-只想本机访问就改绑 `127.0.0.1`;本项目没有鉴权。
+只想本机访问就改绑 `127.0.0.1`。
+
+**访问控制**默认关闭:能连到这个端口的人都能生成音频、改配置。如果 hub 会
+暴露到不完全可信的网络,设一个令牌:
+
+```toml
+[hub]
+auth_token = "一串足够长的随机字符"   # 生成:openssl rand -hex 24
+```
+
+此后所有 `/api/*` 都需要 `Authorization: Bearer <令牌>`,WebUI 会在每个
+浏览器上要求输入一次。发不了请求头的通道(SSE、`<audio>` 播放、下载链接)
+改用 `?token=`——代价是令牌会进 hub 的访问日志,而该日志与明文令牌本来就在
+同一台机器上。令牌只能在 `config.toml` 里改,不能通过它所保护的 API 修改,
+WebUI 也永远看不到它的值。
 
 ## 使用
 
@@ -151,9 +165,12 @@ curl -X POST localhost:5077/clone \
 的真实参数表。改了适配器后重新生成:
 
 ```bash
-cd engines/<id> && uv run --no-sync python -m tts_hub_sdk.export_openapi \
-  "$(grep '^module' engine.toml | cut -d'"' -f2)" > ../../docs/api/<id>.openapi.json
+uv run --project hub python scripts/export_openapi.py           # 重新生成全部引擎文档
+uv run --project hub python scripts/export_openapi.py --check   # CI 执行的漂移检查
 ```
+
+适配器都是懒加载模型库,所以这条命令不需要任何引擎 venv。也可以在单个引擎
+目录里手动导出:`uv run --no-sync python -m tts_hub_sdk.export_openapi adapter:MyEngine`。
 
 有历史客户端的引擎还挂了方言路由——MOSS-TTS-Nano 保留上游的 multipart
 `POST /api/generate`(base64 JSON 响应),也包含在它的 OpenAPI 文档里。

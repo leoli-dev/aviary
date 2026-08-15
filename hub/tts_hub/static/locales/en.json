@@ -144,6 +144,8 @@
   "history.download": "Download",
   "history.loadIntoStudio": "Load into Studio",
   "history.empty": "Nothing here for this filter yet.",
+  "history.loadMore": "Load {n} more",
+  "history.loadingMore": "Loading…",
 
   "settings.title": "Settings",
   "settings.tagline": "Changes are written straight to the hub's config file.",
@@ -202,5 +204,10 @@
   "warn.long": "Quite long ({n} s) — most engines use only the first ~10–30 s",
   "warn.lowSr": "Low sample rate ({n} Hz) — clone fidelity may suffer",
   "warn.clipping": "Clipping detected",
-  "warn.quiet": "Very low volume — near silence"
+  "warn.quiet": "Very low volume — near silence",
+
+  "auth.title": "Access token required",
+  "auth.body": "This hub is protected by an access token. Paste it once — this browser remembers it.",
+  "auth.placeholder": "Access token",
+  "auth.cta": "Unlock"
 }

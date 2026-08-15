@@ -10,6 +10,8 @@ import { Voices } from "./pages/voices.js";
 import { History } from "./pages/history.js";
 import { Settings } from "./pages/settings.js";
 import { DialogRoot } from "./components/Dialogs.js";
+import { AuthGate } from "./components/AuthGate.js";
+import { ensureAuthenticated } from "./auth.js";
 
 const PAGES = {
   engines: { title: "nav.engines", ico: IcEngines, comp: Engines },
@@ -84,6 +86,7 @@ function App() {
       </button>`}
 
     <${DialogRoot} />
+    <${AuthGate} />
 
     <div class="toast-zone">
       ${toasts.value.map(t => html`<div class="toast" key=${t.id}>${t.msg}</div>`)}
@@ -91,6 +94,11 @@ function App() {
   </div>`;
 }
 
-connectSSE();
-refreshVoices();
 render(html`<${App} />`, document.getElementById("app"));
+
+// A guarded hub answers 401 until the browser has the token; the gate renders
+// over the shell, and the live connections only start once it is satisfied.
+ensureAuthenticated().then(() => {
+  connectSSE();
+  refreshVoices();
+});

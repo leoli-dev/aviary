@@ -144,6 +144,8 @@
   "history.download": "下载",
   "history.loadIntoStudio": "载入工作台",
   "history.empty": "这个筛选下暂时没有内容。",
+  "history.loadMore": "再加载 {n} 条",
+  "history.loadingMore": "加载中…",
 
   "settings.title": "设置",
   "settings.tagline": "改动会直接写入 hub 的配置文件。",
@@ -202,5 +204,10 @@
   "warn.long": "偏长({n} 秒)——多数引擎只用前约 10–30 秒",
   "warn.lowSr": "采样率偏低({n} Hz)——克隆保真度可能受影响",
   "warn.clipping": "检测到削波(clipping)",
-  "warn.quiet": "音量极低或近乎静音"
+  "warn.quiet": "音量极低或近乎静音",
+
+  "auth.title": "需要访问令牌",
+  "auth.body": "此 hub 已启用访问令牌保护。粘贴一次即可,本浏览器会记住它。",
+  "auth.placeholder": "访问令牌",
+  "auth.cta": "解锁"
 }

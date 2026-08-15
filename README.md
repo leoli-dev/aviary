@@ -100,7 +100,23 @@ instructions are in the file's header comment.
 The default `config.toml` binds `0.0.0.0`, so other devices on your LAN
 (e.g. your iPhone) can open `http://<mac-hostname>:5050` — the WebUI is
 responsive and installable as a PWA. Bind `127.0.0.1` instead if you want it
-local-only; there is no authentication.
+local-only.
+
+**Securing the hub.** Access control is off by default. Anyone who can reach
+the port can generate audio and change settings, so if the hub is exposed
+beyond a trusted LAN, set a token:
+
+```toml
+[hub]
+auth_token = "a-long-random-string"   # generate: openssl rand -hex 24
+```
+
+Every `/api/*` call then needs `Authorization: Bearer <token>`, and the WebUI
+asks for it once per browser. Streams that cannot send a header (the SSE feed,
+`<audio>` playback, download links) accept `?token=` instead — which puts the
+token in the hub's access log, on the same machine that already stores it in
+plaintext. The token is editable only in `config.toml`, never through the API
+it protects; the WebUI is never shown its value.
 
 ## Using it
 
@@ -161,9 +177,13 @@ schema as the `/capabilities` response example. Regenerate after changing
 an adapter:
 
 ```bash
-cd engines/<id> && uv run --no-sync python -m tts_hub_sdk.export_openapi \
-  "$(grep '^module' engine.toml | cut -d'"' -f2)" > ../../docs/api/<id>.openapi.json
+uv run --project hub python scripts/export_openapi.py           # rewrite every engine's doc
+uv run --project hub python scripts/export_openapi.py --check   # what CI enforces
 ```
+
+Adapters import their model libraries lazily, so this needs no engine venv.
+A single worker can still be exported by hand from its own directory with
+`uv run --no-sync python -m tts_hub_sdk.export_openapi adapter:MyEngine`.
 
 Engines with legacy clients also mount dialect routes — MOSS-TTS-Nano keeps
 the upstream multipart `POST /api/generate` (base64 JSON response), included

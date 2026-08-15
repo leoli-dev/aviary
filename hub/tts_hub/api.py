@@ -13,7 +13,27 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from sse_starlette.sse import EventSourceResponse
 
 from . import config as C
+from .aio import spawn
 from .events import sse_dict
+
+
+def _whole_number(value) -> Optional[int]:
+    """A JSON value as an int, or None when it is not a whole number.
+
+    Bools and floats are refused rather than coerced: `true` is not 1 and
+    3.9 is not 3. Digit strings stay accepted because hand-written clients
+    send them and the WebUI's number inputs used to.
+    """
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.strip():
+        try:
+            return int(value.strip())
+        except ValueError:
+            return None
+    return None
 
 
 def build_router(app_state) -> APIRouter:
@@ -38,13 +58,13 @@ def build_router(app_state) -> APIRouter:
     @r.post("/engines/{engine_id}/start")
     async def engine_start(engine_id: str):
         eng = _engine_or_404(engine_id)
-        asyncio.create_task(eng.start())
+        spawn(eng.start(), name=f"start:{engine_id}")
         return {"ok": True}
 
     @r.post("/engines/{engine_id}/stop")
     async def engine_stop(engine_id: str):
         eng = _engine_or_404(engine_id)
-        asyncio.create_task(eng.stop())
+        spawn(eng.stop(), name=f"stop:{engine_id}")
         return {"ok": True}
 
     @r.post("/engines/{engine_id}/restart")
@@ -54,7 +74,7 @@ def build_router(app_state) -> APIRouter:
         async def _restart():
             await eng.stop()
             await eng.start()
-        asyncio.create_task(_restart())
+        spawn(_restart(), name=f"restart:{engine_id}")
         return {"ok": True}
 
     @r.get("/engines/{engine_id}/logs")
@@ -290,12 +310,17 @@ def build_router(app_state) -> APIRouter:
     # ---- history ------------------------------------------------------------
     @r.get("/history")
     async def history_list(limit: int = 50, offset: int = 0):
-        return db.query(
+        """One page of history plus the total, so clients can page through it."""
+        limit = max(1, min(int(limit), 200))
+        offset = max(0, int(offset))
+        items = db.query(
             "SELECT id, created_at, engine, substr(text,1,120) AS text_preview,"
             " length(text) AS text_len, voice_mode, voice, voice_id, params,"
             " format, duration, rtf, sample_rate, size"
             " FROM history ORDER BY created_at DESC LIMIT ? OFFSET ?",
             (limit, offset))
+        total = db.one("SELECT COUNT(*) AS n FROM history")["n"]
+        return {"items": items, "total": total, "offset": offset, "limit": limit}
 
     @r.get("/history/{item_id}")
     async def history_get(item_id: str):
@@ -320,24 +345,55 @@ def build_router(app_state) -> APIRouter:
     # ---- config ------------------------------------------------------------
     @r.get("/config")
     async def config_get():
+        # auth_token itself is never echoed — only whether it is in force.
         return {"hub": {"host": cfg.host, "port": cfg.port,
                         "data_dir": cfg.data_dir,
                         "retention_days": cfg.retention_days,
                         "max_upload_mb": cfg.max_upload_mb},
+                "auth_required": bool(cfg.auth_token),
                 "engines": cfg.engines}
 
     @r.put("/config")
     async def config_put(request: Request):
         body = await request.json()
         hub = body.get("hub") or {}
+        if not isinstance(hub, dict):
+            return PlainTextResponse("hub must be an object", status_code=422)
+        # Validate everything before touching cfg: a half-applied config that
+        # then fails to save would leave the hub disagreeing with its own file.
+        parsed: dict = {}
         for k in ("host", "data_dir"):
-            if k in hub:
-                setattr(cfg, k, str(hub[k]))
-        for k in ("port", "retention_days", "max_upload_mb"):
-            if k in hub:
-                setattr(cfg, k, int(hub[k]))
-        if isinstance(body.get("engines"), dict):
-            cfg.engines = body["engines"]
+            if k not in hub:
+                continue
+            if not isinstance(hub[k], str):
+                return PlainTextResponse(f"{k} must be a string", status_code=422)
+            value = hub[k].strip()
+            if not value:
+                return PlainTextResponse(f"{k} must not be empty", status_code=422)
+            parsed[k] = value
+        for k, (low, high) in C.HUB_INT_BOUNDS.items():
+            if k not in hub:
+                continue
+            value = _whole_number(hub[k])
+            if value is None:
+                return PlainTextResponse(f"{k} must be a whole number", status_code=422)
+            if not low <= value <= high:
+                return PlainTextResponse(
+                    f"{k} must be between {low} and {high}", status_code=422)
+            parsed[k] = value
+        if "auth_token" in hub:
+            # Rotating the secret over the API it protects is a lockout waiting
+            # to happen, and the WebUI is never shown the current value.
+            return PlainTextResponse(
+                "auth_token can only be changed in config.toml", status_code=422)
+        engines_override = body.get("engines")
+        if engines_override is not None and not isinstance(engines_override, dict):
+            return PlainTextResponse("engines must be an object", status_code=422)
+
+        for k, value in parsed.items():
+            setattr(cfg, k, value)
+        if isinstance(engines_override, dict):
+            cfg.engines = engines_override
         C.save_config(cfg)
         sup.rescan(C.scan_manifests(cfg))
         restart_required = [k for k in ("host", "port", "data_dir") if k in hub]
